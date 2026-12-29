@@ -22,6 +22,9 @@ input,select{width:100%;margin:3px 0 10px;min-width:0}label{font-size:14px;color
 .row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 small{display:block;color:var(--mut)}.neg{color:var(--neg)}.x{border:0;background:none;color:var(--mut);padding:0 6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}h2{font-size:17px;margin:18px 0 4px}textarea{width:100%;height:80px}
+.kpi{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.kpi div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}.kpi b{display:block;font-size:18px}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 12px;margin:10px 0}summary{font-weight:700;padding:12px 0;cursor:pointer}details .row:last-child{border:0}
+.bar{height:9px;border-radius:5px;background:var(--a);margin:3px 0}.bar.o{background:var(--neg)}
 </style></head><body><main>
 <h1>Stanje kase</h1><div class="kasa" id="kasa"></div>
 <nav id="nav"></nav><div id="v"></div>
@@ -71,17 +74,41 @@ async function restore(){try{const x=JSON.parse($('bk').value);
  const novi=x.ljudi.filter(n=>!D.ljudi.includes(n));if(novi.length){await q(sb.from('radnici').insert(novi.map(ime=>({ime}))));R=await all('radnici')}
  if(!await write(sb.from('unosi').insert(x.unosi.map(u=>row(u,u.r)))))return;$('bk').value=''}catch(e){msg='Uvoz nije uspio.';draw()}}
 function copy(){const t=JSON.stringify(D);$('bk').value=t;$('bk').select();navigator.clipboard?.writeText(t).catch(()=>{})}
+let O={graf:1,radnici:0,unosi:0,kopija:0},fr='',ft='',ed=-1;
+try{O={...O,...JSON.parse(localStorage.getItem('prikaz'))}}catch(e){}
+const NAZIV={graf:'Grafovi',radnici:'Radnici',unosi:'Unosi',kopija:'Izvoz'};
+function vid(k){O[k]=O[k]?0:1;try{localStorage.setItem('prikaz',JSON.stringify(O))}catch(e){}redraw()}
+const sec=(n,b)=>`<details open><summary>${n}</summary>${b}</details>`;
+const km=a=>a.reduce((t,u)=>t+(u.v=='KM'?u.i:0),0);
+const bar=(l,v,max,c='')=>`<div><small>${l}: ${v.toLocaleString('bs')} KM</small><div class="bar ${c}" style="width:${max?v/max*100:0}%"></div></div>`;
+function pregled(){
+ const svi=D.unosi.map((u,k)=>({...u,k})),a=svi.filter(u=>u.d.startsWith(mj)&&(!fr||u.r==fr)&&(!ft||u.tip==ft)).sort((x,y)=>y.d.localeCompare(x.d));
+ const t=x=>a.filter(u=>u.tip==x),kp=(l,v)=>`<div><small>${l}</small><b>${v}</b></div>`;
+ let h=`<label>Mjesec (prazno = sve)</label><input type="month" value="${mj}" onchange="mj=this.value;redraw()"><button onclick="mj='';redraw()">Sve vrijeme</button><p></p>`
+ +`<select aria-label="Radnik" onchange="fr=this.value;redraw()"><option value="">Svi radnici</option>${[...D.ljudi].sort().map(n=>`<option ${n==fr?'selected':''}>${esc(n)}</option>`).join('')}</select>`
+ +`<select aria-label="Vrsta" onchange="ft=this.value;redraw()">${[['','Sve vrste'],['posao','Dnevnice'],['trosak','Troškovi'],['ulaz','Ulazi']].map(([v,l])=>`<option value="${v}" ${v==ft?'selected':''}>${l}</option>`).join('')}</select>`
+ +'<div class="kpi">'+kp('Ušlo',fmt(sum(t('ulaz'))))+kp('Dnevnice',fmt(sum(t('posao'))))+kp('Troškovi',fmt(sum(t('trosak'))))+kp('Dugujem (ukupno)',fmt(sum(svi.filter(u=>u.tip=='posao'&&!u.pl))))+'</div>'
+ +'<label>Šta prikazati</label><div class="chips">'+Object.keys(NAZIV).map(k=>`<button class="${O[k]?'on':''}" onclick="vid('${k}')">${NAZIV[k]}</button>`).join('')+'</div>';
+ const P=[...new Set(t('posao').map(u=>u.r))].map(r=>{const p=t('posao').filter(u=>u.r==r);return{r,n:p.length,z:km(p)}}).sort((x,y)=>y.z-x.z);
+ if(O.graf){const M=[...new Set(svi.map(u=>u.d.slice(0,7)))].sort().slice(-6).map(m=>{const x=svi.filter(u=>u.d.startsWith(m));return{m:m.slice(5)+'.'+m.slice(0,4),u:km(x.filter(u=>u.tip=='ulaz')),i:km(x.filter(u=>u.tip!='ulaz'))}});
+  const mm=Math.max(0,...M.map(x=>Math.max(x.u,x.i)));
+  h+=sec('Ulaz i izlaz po mjesecima',M.map(x=>bar(x.m+' ušlo',x.u,mm)+bar(x.m+' izašlo',x.i,mm,'o')).join('<br>'))+sec('Najveća zarada (top 8)',P.slice(0,8).map(x=>bar(esc(x.r),x.z,P[0].z)).join('')||'<p>Nema dnevnica.</p>')}
+ if(O.radnici)h+=sec('Radnici',P.map(x=>`<div class="row"><span>${esc(x.r)}<small>broj poslova: ${x.n}</small></span><b>${x.z.toLocaleString('bs')} KM</b></div>`).join('')||'<p>Nema dnevnica.</p>');
+ if(O.unosi)h+=sec(`Unosi (${a.length})`,a.map(u=>`<div class="row"><span>${esc(u.r||(u.tip=='ulaz'?'Ulaz':'Trošak'))}<small>${u.d.split('-').reverse().join('.')} ${esc(u.o)}</small>${u.tip=='posao'&&!u.pl?`<button onclick="pay(${u.k})">Označi isplaćeno</button>`:''}${ed==u.k?`<input id="ei" type="number" step="any" min="0" value="${u.i}"><button onclick="izmijeni(${u.k})">Sačuvaj</button>`:''}</span><span><b class="${u.tip=='ulaz'?'':'neg'}">${u.tip=='ulaz'?'+':'−'}${u.i} ${u.v}</b><br><button class="x" aria-label="Izmijeni iznos" onclick="ed=${u.k};redraw()">✎</button> <button class="x" aria-label="Obriši" onclick="del(${u.k},this)">✕</button></span></div>`).join('')||'<p>Nema unosa.</p>');
+ if(O.kopija)h+=sec('Izvoz i kopija','<p><button onclick="csv()">Preuzmi za Excel</button> <button onclick="copy()">Kopiraj sve</button> <button onclick="restore()">Uvezi iz teksta (dodaje unose)</button></p><textarea id="bk" aria-label="Tekst kopije"></textarea>');
+ return h}
+async function izmijeni(k){const i=parseFloat($('ei').value);if(!(i>=0))return;ed=-1;await write(sb.from('unosi').update({iznos:i}).eq('id',D.unosi[k].id))}
+function csv(){const c=v=>'"'+String(v??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+ const t='\ufeff'+[['Datum','Vrsta','Radnik','Opis','Iznos','Valuta'],...D.unosi.map(u=>[u.d,u.tip,u.r,u.o,String(u.i).replace('.',','),u.v])].map(r=>r.map(c).join(';')).join('\n');
+ const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));l.download='dnevnice.csv';l.click()}
 function draw(){
  $('kasa').textContent=fmt(sum(D.unosi.filter(u=>u.tip=='ulaz'||u.tip=='trosak'||u.pl),u=>u.tip=='ulaz'?1:-1));
  $('nav').innerHTML=(uloga=='direktor'?['Pregled']:['Posao','Trošak','Ulaz','Pregled']).map(t=>`<button class="${t==tab?'on':''}" onclick="go('${t}')">${t}</button>`).join('');
  let h=msg?`<p role="status">${msg}</p>`:'';
  if(tab=='Posao')h+='<label>Ko je radio</label>'+chips(D.ljudi,sel,'pickP')+fld('ime','Novi radnik','text')+'<button onclick="person()">Dodaj radnika</button><p></p>'+fld('dat','Datum','date',today())+fld('mje','Lokacija ili klub','text')+chips(DOD,dod,'pickD')+money().replace('Iznos','Dnevnica po radniku')+'<label for="pl">Isplaćeno?</label><select id="pl"><option value="da">Da</option><option value="ne">Ne, dugujem</option></select><button class="go" onclick="add(\'posao\')">Sačuvaj posao</button>';
  else if(tab!='Pregled'){const u=tab=='Ulaz';h+=fld('dat','Datum','date',today())+`<label for="vr">${u?'Odakle':'Vrsta'}</label><select id="vr">${(u?['Od direktora','Naplaćen keš','Preneseno stanje']:['Putarina','Provizija','Vaganje','Plata','Ostalo']).map(o=>`<option>${o}</option>`).join('')}</select>`+fld('op','Opis','text')+money()+`<button class="go" onclick="add('${u?'ulaz':'trosak'}')">Sačuvaj ${u?'ulaz':'trošak'}</button>`}
- else{const a=D.unosi.map((u,k)=>({...u,k})).filter(u=>u.d.startsWith(mj)).sort((x,y)=>y.d.localeCompare(x.d));
+ else h+=pregled();
   const line=(l,v)=>`<div class="row"><span>${l}</span><b>${v}</b></div>`;
-  h+=`<input type="month" aria-label="Mjesec" value="${mj}" onchange="mj=this.value;draw()">`+line('Ušlo',fmt(sum(a.filter(u=>u.tip=='ulaz'))))+line('Dnevnice',fmt(sum(a.filter(u=>u.tip=='posao'))))+line('Troškovi',fmt(sum(a.filter(u=>u.tip=='trosak'))))+line('Dugujem radnicima (ukupno)',fmt(sum(D.unosi.filter(u=>u.tip=='posao'&&!u.pl))))+'<h2>Po radniku</h2>';
-  [...new Set(a.filter(u=>u.r).map(u=>u.r))].forEach(r=>{const p=a.filter(u=>u.r==r);h+=line(esc(r)+`<small>broj poslova: ${p.length}</small>`,fmt(sum(p)))});
-  h+='<h2>Svi unosi</h2>'+(a.map(u=>`<div class="row"><span>${esc(u.r||(u.tip=='ulaz'?'Ulaz':'Trošak'))}<small>${u.d.split('-').reverse().join('.')} ${esc(u.o)}</small>${u.tip=='posao'&&!u.pl?`<button onclick="pay(${u.k})">Označi isplaćeno</button>`:''}</span><span><b class="${u.tip=='ulaz'?'':'neg'}">${u.tip=='ulaz'?'+':'−'}${u.i} ${u.v}</b><button class="x" aria-label="Obriši" onclick="del(${u.k},this)">✕</button></span></div>`).join('')||'<p>Nema unosa za ovaj mjesec.</p>')+'<h2>Rezervna kopija</h2><button onclick="copy()">Kopiraj sve podatke</button> <button onclick="restore()">Uvezi iz teksta (dodaje unose)</button><textarea id="bk" aria-label="Tekst kopije" placeholder="Ovdje zalijepi kopiju"></textarea>'}
  $('v').innerHTML=h+'<p><button onclick="out()">Odjavi se</button></p>';
  if(uloga=='direktor')$('v').querySelectorAll('.x,.row button,textarea,[onclick^=restore]').forEach(e=>e.remove())}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
