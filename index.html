@@ -77,7 +77,7 @@ let tm;function say(t){$('msg').textContent=t;clearTimeout(tm);if(t)tm=setTimeou
 async function q(p){const{data,error}=await p;if(error)throw error;return data}
 async function all(t){let a=[],x;do{x=await q(sb.from(t).select('*').order('id').range(a.length,a.length+999));a=a.concat(x)}while(x.length==1000);return a}
 async function fetchAll(){
- const R=radnik(),[r,u,s,o,l,c]=await Promise.all([R?q(sb.rpc('ekipa')):all('radnici'),R?[]:all('unosi'),all('raspored'),all('obaveze'),all('licni_troskovi'),can()?q(sb.from('clanovi').select('email,uloga,radnik_id')):[]]);
+ const R=radnik();D.dani=R?await q(sb.rpc('moji_dani')):[];const[r,u,s,o,l,c]=await Promise.all([R?q(sb.rpc('ekipa')):all('radnici'),R?[]:all('unosi'),all('raspored'),all('obaveze'),all('licni_troskovi'),can()?q(sb.from('clanovi').select('email,uloga,radnik_id')):[]]);
  D.radnici=r.sort((a,b)=>a.ime.localeCompare(b.ime,'bs'));
  const by=Object.fromEntries(r.map(x=>[x.id,x.ime]));
  D.unosi=u.map(u=>({id:u.id,tip:u.tip,d:u.datum,i:+u.iznos,v:u.valuta=='EUR'?'€':'KM',rid:u.radnik_id,r:by[u.radnik_id],o:u.opis,pl:u.isplaceno,k:u.kreirano||''})).sort((a,b)=>b.d.localeCompare(a.d)||b.k.localeCompare(a.k));
@@ -171,7 +171,10 @@ function report(){const a=D.unosi.filter(u=>u.d.startsWith(mj)&&(!fr||u.rid==fr)
  if(O.izvoz)h+=sec('Izvoz i kopija',`<div class="chips"><button class="chip" onclick="csv()">Preuzmi za Excel</button><button class="chip" onclick="copy()">Kopiraj sve</button>${can()?'<button class="chip" onclick="restore(this)">Uvezi iz teksta (dodaje unose)</button>':''}</div><textarea id="bk" aria-label="Tekst kopije" rows="4"></textarea>`);
  return h}
 
-function statistika(id){const a=D.raspored.filter(e=>e.radnici.includes(id)&&e.datum<=today()),d=new Date();d.setDate(1);
+function angazmani(id){const e=D.raspored.filter(e=>e.radnici.includes(id)&&e.datum<=today()),ima=new Set(e.map(x=>x.datum));
+ const p=radnik()?D.dani.map(x=>x.datum):D.unosi.filter(u=>u.tip=='posao'&&u.rid==id&&!u.o.startsWith('NAPOMENA')).map(u=>u.d);
+ return e.concat(p.filter(d=>!ima.has(d)).map(d=>({datum:d,vrsta:'Događaj'})))}
+function statistika(id){const a=angazmani(id),d=new Date();d.setDate(1);
  const M=Array.from({length:6},(_,i)=>new Date(d.getFullYear(),d.getMonth()-5+i,1).toLocaleDateString('sv').slice(0,7)).map(m=>({m,n:a.filter(e=>e.datum.startsWith(m)).length})),x=Math.max(1,...M.map(v=>v.n));
  const sm=M.some(v=>v.m==f.sm)?f.sm:M[5].m,o=a.filter(e=>e.datum.startsWith(sm)),po={};o.forEach(e=>{const k=e.vrsta||'Događaj';po[k]=(po[k]||0)+1});const mx=Math.max(1,...Object.values(po));
  return`<div class="card"><h2>Broj angažmana po mjesecu</h2><div class="bars">${M.map(v=>`<button class="${v.m==sm?'on':''}" onclick="f.sm='${v.m}';draw()" aria-label="${mname(v.m)}: ${v.n}"><em><small>${MJ[+v.m.slice(5)-1].slice(0,3)}</small>${v.n}</em><u style="height:${v.n/x*130}px"></u></button>`).join('')}</div></div>
