@@ -67,29 +67,31 @@ const ico=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P
 const KAT={trosak:[['Putarina','road'],['Provizija','pct'],['Vaganje','scale'],['Plata','wallet'],['Ostalo','box']],ulaz:[['Od direktora','boss'],['Naplaćen keš','cash'],['Preneseno stanje','wallet']]};
 const DOD=['kamion','realizacija','postavka','skidanje','istovar'];
 
-let D={radnici:[],unosi:[],raspored:[]},uloga='',busy=false,anim=true;
+let D={radnici:[],unosi:[],raspored:[],obaveze:[],licni:[],clanovi:[]},uloga='',ja=null,busy=false,anim=true;
 let tab='home',vrsta='posao',sel=[],dod=[],f={},trazi='',dan=today(),kmj=today().slice(0,7),ev=null,prof=null,ed=null,mj=today().slice(0,7),fr='',ft='',svi=false;
 let O={graf:1,radnici:0,unosi:1,izvoz:0};try{O={...O,...JSON.parse(localStorage.getItem('prikaz2'))}}catch(e){}
-const can=()=>uloga=='voditelj';
+const can=()=>uloga=='voditelj',radnik=()=>uloga=='radnik';
+const DOMEN='@radnik.invalid',mail=x=>{x=x.trim().toLowerCase();return x.includes('@')?x:x.replace(/č|ć/g,'c').replace(/š/g,'s').replace(/ž/g,'z').replace(/đ/g,'dj').replace(/[^a-z0-9._-]+/g,'.')+DOMEN};
 
 let tm;function say(t){$('msg').textContent=t;clearTimeout(tm);if(t)tm=setTimeout(()=>$('msg').textContent='',3500)}
 async function q(p){const{data,error}=await p;if(error)throw error;return data}
 async function all(t){let a=[],x;do{x=await q(sb.from(t).select('*').order('id').range(a.length,a.length+999));a=a.concat(x)}while(x.length==1000);return a}
 async function fetchAll(){
- const[r,u,s]=await Promise.all([all('radnici'),all('unosi'),all('raspored')]);
+ const R=radnik(),[r,u,s,o,l,c]=await Promise.all([R?q(sb.rpc('ekipa')):all('radnici'),R?[]:all('unosi'),all('raspored'),all('obaveze'),all('licni_troskovi'),can()?q(sb.from('clanovi').select('email,uloga,radnik_id')):[]]);
  D.radnici=r.sort((a,b)=>a.ime.localeCompare(b.ime,'bs'));
  const by=Object.fromEntries(r.map(x=>[x.id,x.ime]));
  D.unosi=u.map(u=>({id:u.id,tip:u.tip,d:u.datum,i:+u.iznos,v:u.valuta=='EUR'?'€':'KM',rid:u.radnik_id,r:by[u.radnik_id],o:u.opis,pl:u.isplaceno,k:u.kreirano||''})).sort((a,b)=>b.d.localeCompare(a.d)||b.k.localeCompare(a.k));
- D.raspored=s.sort((a,b)=>a.datum.localeCompare(b.datum)||a.vrijeme.localeCompare(b.vrijeme))}
+ D.raspored=s.sort((a,b)=>a.datum.localeCompare(b.datum)||a.vrijeme.localeCompare(b.vrijeme));
+ D.obaveze=o.sort((a,b)=>a.naziv.localeCompare(b.naziv,'bs'));D.licni=l.sort((a,b)=>b.datum.localeCompare(a.datum));D.clanovi=c}
 async function load(){
  const{data:{session}}=await sb.auth.getSession();if(!session)return login();
- try{const c=await q(sb.from('clanovi').select('uloga').eq('email',session.user.email.toLowerCase()));
+ try{const c=await q(sb.from('clanovi').select('uloga,radnik_id').eq('email',session.user.email.toLowerCase()));
   if(!c.length){await sb.auth.signOut();login();return say('Ovaj email nema pristup.')}
-  uloga=c[0].uloga;await fetchAll();draw()}
+  uloga=c[0].uloga;ja=c[0].radnik_id;if(radnik()&&tab=='home')tab='cal';await fetchAll();draw()}
  catch(e){$('v').innerHTML='<div class="card">Greška pri učitavanju. Provjeri internet.<p><button class="btn" onclick="load()">Pokušaj ponovo</button></p></div>'}}
-function login(){$('nav').innerHTML='';$('v').innerHTML=`<div style="padding-top:12vh" class="fade"><header><div class="logo"></div><b>Dnevnice i kasa</b></header><h1>Prijava</h1><form class="card" onsubmit="signin();return false"><label for="em">Email</label><input id="em" type="email" autocomplete="username"><label for="lz">Lozinka</label><input id="lz" type="password" autocomplete="current-password"><button class="btn go">Prijavi se</button></form></div>`}
-async function signin(){const{error}=await sb.auth.signInWithPassword({email:$('em').value.trim(),password:$('lz').value});if(error)return say('Prijava nije uspjela. Provjeri email i lozinku.');load()}
-async function out(){await sb.auth.signOut();D={radnici:[],unosi:[],raspored:[]};uloga='';tab='home';sel=[];f={};login()}
+function login(){$('nav').innerHTML='';$('v').innerHTML=`<div style="padding-top:12vh" class="fade"><header><div class="logo"></div><b>Dnevnice i kasa</b></header><h1>Prijava</h1><form class="card" onsubmit="signin();return false"><label for="em">Email ili korisničko ime</label><input id="em" type="text" autocapitalize="none" autocorrect="off" autocomplete="username"><label for="lz">Lozinka</label><input id="lz" type="password" autocomplete="current-password"><button class="btn go">Prijavi se</button></form></div>`}
+async function signin(){const{error}=await sb.auth.signInWithPassword({email:mail($('em').value),password:$('lz').value});if(error)return say('Prijava nije uspjela. Provjeri email i lozinku.');load()}
+async function out(){await sb.auth.signOut();D={radnici:[],unosi:[],raspored:[],obaveze:[],licni:[],clanovi:[]};ja=null;uloga='';tab='home';sel=[];f={};login()}
 async function write(p,ok='Sačuvano.'){if(busy)return false;busy=true;
  try{await q(p)}catch(e){busy=false;say('Nije sačuvano. Provjeri internet i pokušaj ponovo.');return false}
  try{await fetchAll();say(ok)}catch(e){say('Sačuvano, ali osvježavanje nije uspjelo.')}busy=false;draw();return true}
@@ -105,8 +107,8 @@ const km=a=>sum(a).KM;
 const av=n=>{const h=[...n].reduce((a,c)=>(a*31+c.charCodeAt(0))%360,7);return`<span class="av" style="--h:${h}">${esc(n.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span>`};
 function stavka(u,uredi){const n=u.r||(u.tip=='ulaz'?'Ulaz':'Trošak'),x=ed==u.id;
  return`<div class="row">${u.r?av(u.r):`<span class="av" style="--h:${u.tip=='ulaz'?135:10}">${ico(u.tip=='ulaz'?'cash':'wallet')}</span>`}<div class="m"><b>${esc(n)}</b><small>${dmy(u.d)} · ${esc(u.o)}</small>${uredi&&can()&&u.tip=='posao'&&!u.pl?`<button class="chip" onclick="pay('${u.id}')">Označi isplaćeno</button>`:u.tip=='posao'&&!u.pl?'<small class="neg">Nije isplaćeno</small>':''}${x?`<input id="ei" type="number" step="any" min="0" value="${u.i}"><button class="chip on" onclick="izmijeni('${u.id}')">Sačuvaj iznos</button>`:''}</div><div class="r"><b class="${u.tip=='ulaz'?'pos':'neg'}">${u.tip=='ulaz'?'+':'−'}${num(u.i)} ${u.v}</b>${uredi&&can()?`<br><button class="x" aria-label="Izmijeni iznos" onclick="ed='${u.id}';draw()">✎</button><button class="x" aria-label="Obriši" onclick="del('unosi','${u.id}',this)">✕</button>`:''}</div></div>`}
-function event(e,full){const imena=e.radnici.map(i=>D.radnici.find(r=>r.id==i)?.ime).filter(Boolean);
- return`<div class="row" style="align-items:flex-start"><span class="av" style="--h:135">${+e.datum.slice(8)}.${+e.datum.slice(5,7)}</span><div class="m"><b>${esc(e.naziv)}</b><small>${esc([e.vrijeme,e.mjesto].filter(Boolean).join(' · '))}</small>${e.napomena?`<small>${esc(e.napomena)}</small>`:''}<small>${imena.length?esc(imena.join(', ')):'Još niko nije raspoređen'}</small>${full?`<div class="chips"><button class="chip" onclick="podijeli('${e.id}')">Podijeli</button>${can()?`<button class="chip" onclick="urediEv('${e.id}')">Izmijeni</button><button class="chip" onclick="odradjeno('${e.id}')">Upiši dnevnice</button><button class="chip" onclick="del('raspored','${e.id}',this)">Obriši</button>`:''}</div>`:''}</div></div>`}
+function event(e,full){const imena=e.radnici.map(i=>D.radnici.find(r=>r.id==i)?.ime).filter(Boolean),moj=radnik()&&e.radnici.includes(ja);
+ return`<div class="row" style="align-items:flex-start"><span class="av" style="--h:135">${+e.datum.slice(8)}.${+e.datum.slice(5,7)}</span><div class="m"><b>${esc(e.naziv)}</b>${moj?' <span class="chip on">Ti radiš</span>':''}<small>${e.vrsta&&e.vrsta!='Događaj'&&e.vrsta!=e.naziv?esc(e.vrsta)+' · ':''}${esc([e.vrijeme,e.mjesto].filter(Boolean).join(' · '))}</small>${e.napomena?`<small>${esc(e.napomena)}</small>`:''}<small>${imena.length?esc(imena.join(', ')):'Još niko nije raspoređen'}</small>${full?`<div class="chips"><button class="chip" onclick="podijeli('${e.id}')">Podijeli</button>${can()?`<button class="chip" onclick="urediEv('${e.id}')">Izmijeni</button><button class="chip" onclick="odradjeno('${e.id}')">Upiši dnevnice</button><button class="chip" onclick="del('raspored','${e.id}',this)">Obriši</button>`:''}</div>`:''}</div></div>`}
 function picker(){const t=trazi.toLowerCase(),a=D.radnici.filter(r=>(r.aktivan||sel.includes(r.id))&&r.ime.toLowerCase().includes(t));
  const g=(n,l)=>l.length?`<small style="margin-top:8px"><b>${n}</b></small>`+l.map(r=>`<button type="button" class="row ${sel.includes(r.id)?'on':''}" aria-pressed="${sel.includes(r.id)}" onclick="pick('${r.id}')">${av(r.ime)}<span class="m">${esc(r.ime)}</span><span class="tick">${sel.includes(r.id)?'✓':''}</span></button>`).join(''):'';
  return g('Stalno zaposleni',a.filter(r=>r.stalni))+g('Pomoćni',a.filter(r=>!r.stalni))||'<small>Nema radnika.</small>'}
@@ -129,6 +131,7 @@ function home(){const a=D.unosi.filter(u=>u.d.startsWith(mj)),t=x=>sum(a.filter(
  <div class="grid">${st('Ušlo',fmt(t('ulaz')),mname(mj),"ft='ulaz';fr='';go('report')")}${st('Dnevnice',fmt(t('posao')),a.filter(u=>u.tip=='posao').length+' unosa',"ft='posao';fr='';go('report')")}${st('Troškovi',fmt(t('trosak')),a.filter(u=>u.tip=='trosak').length+' unosa',"ft='trosak';fr='';go('report')")}${st('Dugujem',fmt(dug()),'radnicima ukupno',"ft='posao';fr='';mj='';go('report')")}</div>
  ${bars()}${mj?linija():''}
  <div class="card"><h2>Naredni raspored</h2>${next.map(e=>event(e)).join('')||'<small>Nema najavljenih događaja.</small>'}<p style="margin:8px 0 0"><button class="btn" onclick="go('cal')">Otvori kalendar</button></p></div>
+ ${D.licni.length?`<div class="card"><h2>Lični troškovi radnika</h2><small>Nisu uračunati u kasu · ukupno ${licniSum(D.licni)}</small>${D.licni.slice(0,5).map(l=>licniRed(l,can())).join('')}</div>`:''}
  <div class="card"><h2>Posljednje aktivnosti</h2>${D.unosi.slice(0,6).map(u=>stavka(u)).join('')||'<small>Još nema unosa.</small>'}</div>`}
 function unos(){const s=`<div class="seg">${[['posao','Posao'],['trosak','Trošak'],['ulaz','Ulaz']].map(([k,l])=>`<button class="${vrsta==k?'on':''}" onclick="vrsta='${k}';f={};draw()">${l}</button>`).join('')}</div>`;
  const iznos=l=>`<label for="iz">${l}</label><input id="iz" class="big" type="number" inputmode="decimal" step="any" min="0" placeholder="0" value="${esc(f.iz??'')}" oninput="f.iz=this.value"><div class="seg">${['KM','€'].map(v=>`<button class="${(f.va||'KM')==v?'on':''}" onclick="f.va='${v}';draw()">${v}</button>`).join('')}</div>`;
@@ -141,16 +144,17 @@ function unos(){const s=`<div class="seg">${[['posao','Posao'],['trosak','Troša
  <div class="card"><h2>Posljednji unosi</h2>${a.slice(0,8).map(u=>stavka(u,true)).join('')||'<small>Još nema unosa.</small>'}</div>`}
 function kal(){const[y,m]=kmj.split('-').map(Number),n=new Date(y,m,0).getDate(),prazno=(new Date(y,m-1,1).getDay()+6)%7;
  let c=['Po','Ut','Sr','Če','Pe','Su','Ne'].map(d=>`<span>${d}</span>`).join('')+'<i></i>'.repeat(prazno);
- for(let i=1;i<=n;i++){const d=`${kmj}-${String(i).padStart(2,'0')}`,e=D.raspored.filter(x=>x.datum==d).length,w=D.unosi.some(u=>u.tip=='posao'&&u.d==d);
+ for(let i=1;i<=n;i++){const d=`${kmj}-${String(i).padStart(2,'0')}`,e=D.raspored.filter(x=>x.datum==d).length,w=radnik()?D.raspored.some(x=>x.datum==d&&x.radnici.includes(ja)):D.unosi.some(u=>u.tip=='posao'&&u.d==d);
   c+=`<button class="${d==dan?'on':''} ${d==today()?'today':''}" onclick="dan='${d}';ev=null;draw()" aria-label="${dmy(d)}, događaja: ${e}">${i}<span class="dots">${'<i></i>'.repeat(Math.min(e,3))}${w?'<i class="w"></i>':''}</span></button>`}
  const E=D.raspored.filter(e=>e.datum==dan),W=D.unosi.filter(u=>u.tip=='posao'&&u.d==dan),mE=D.raspored.filter(e=>e.datum.startsWith(kmj));
- const forma=ev&&can()?`<h1 style="font-size:20px" id="forma">${ev.id?'Izmjena događaja':'Novi događaj'}</h1><div class="card">${inp('naziv','Događaj','text','placeholder="npr. KK Bosna postavka"')}${inp('mjesto','Mjesto')}${inp('vrijeme','Vrijeme','time')}${inp('dat','Datum','date','',dan)}${inp('nap','Napomena','text','placeholder="npr. kamion polazi u 8"')}</div>${pickCard('Ko ide')}<button class="btn go" onclick="saveEv()">Sačuvaj događaj</button><p><button class="btn" style="width:100%" onclick="zatvori()">Odustani</button></p>`:'';
- return`<h1>Raspored</h1><div class="card"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px"><button class="ic" aria-label="Prethodni mjesec" onclick="pomjeri(-1)">${ico('back')}</button><b>${mname(kmj)}</b><button class="ic" aria-label="Sljedeći mjesec" onclick="pomjeri(1)">${ico('next')}</button></div><div class="cal">${c}</div><small style="margin-top:8px">Zelena tačka: raspored · žuta: upisane dnevnice</small></div>
+ const forma=ev&&can()?`<h1 style="font-size:20px" id="forma">${ev.id?'Izmjena događaja':'Novi događaj'}</h1><div class="card"><label for="vr">Vrsta obaveze</label><select id="vr" onchange="f.vr=this.value">${[...new Set(['Događaj',...D.obaveze.map(o=>o.naziv),f.vr||'Događaj'])].map(n=>`<option ${n==(f.vr||'Događaj')?'selected':''}>${esc(n)}</option>`).join('')}</select>${inp('naziv','Naziv (za obaveze nije obavezan)','text','placeholder="npr. KK Bosna postavka"')}${inp('mjesto','Mjesto')}${inp('vrijeme','Vrijeme','time')}${inp('dat','Datum','date','',dan)}${inp('nap','Napomena','text','placeholder="npr. kamion polazi u 8"')}</div>${pickCard('Ko ide')}<button class="btn go" onclick="saveEv()">Sačuvaj događaj</button><p><button class="btn" style="width:100%" onclick="zatvori()">Odustani</button></p>`:'';
+ return`<h1>Raspored</h1><div class="card"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px"><button class="ic" aria-label="Prethodni mjesec" onclick="pomjeri(-1)">${ico('back')}</button><b>${mname(kmj)}</b><button class="ic" aria-label="Sljedeći mjesec" onclick="pomjeri(1)">${ico('next')}</button></div><div class="cal">${c}</div><small style="margin-top:8px">Zelena tačka: raspored · žuta: ${radnik()?'tvoji zadaci':'upisane dnevnice'}</small></div>
  ${forma||`<div class="card"><h2>${dmy(dan)}</h2>${E.map(e=>event(e,true)).join('')||'<small>Nema događaja za ovaj dan.</small>'}${W.length?`<h2 style="margin-top:14px">Radili</h2>${W.map(u=>stavka(u)).join('')}`:''}${can()?`<p style="margin:12px 0 0"><button class="btn go" onclick="noviEv()">+ Dodaj događaj</button></p>`:''}</div>
- <div class="card"><h2>${mname(kmj)}: svi događaji</h2>${mE.map(e=>event(e)).join('')||'<small>Nema događaja u ovom mjesecu.</small>'}</div>`}`}
+ <div class="card"><h2>${mname(kmj)}: svi događaji</h2>${mE.map(e=>event(e)).join('')||'<small>Nema događaja u ovom mjesecu.</small>'}</div>${can()?`<div class="card"><details ${f.ob?'open':''} ontoggle="f.ob=this.open"><summary>Vrste obaveza</summary>${D.obaveze.map(o=>`<div class="row"><span class="m">${esc(o.naziv)}</span><button class="chip" onclick="del('obaveze','${o.id}',this)">Obriši</button></div>`).join('')}${inp('nova','Nova obaveza','text','placeholder="npr. Čišćenje kamiona"')}<button class="btn go" onclick="novaObaveza()">Dodaj obavezu</button></details></div>`:''}`}`}
 function ljudi(){if(prof){const r=D.radnici.find(x=>x.id==prof);if(r){const a=D.unosi.filter(u=>u.rid==r.id),p=a.filter(u=>u.tip=='posao'),plata=a.filter(u=>u.tip=='trosak'&&u.o.startsWith('Plata'));
   return`<p><button class="btn" onclick="prof=null;f={};draw()">← Svi radnici</button></p><div class="card hero deco"><small>${r.stalni?'Stalno zaposlen':'Pomoćni'}${r.aktivan?'':' · neaktivan'}</small><b>${esc(r.ime)}</b><small>Dnevnice ukupno ${fmt(sum(p))} · poslova: ${p.length} · dug ${fmt(sum(p.filter(u=>!u.pl)))}</small></div>
   ${can()?`<div class="card">${inp('uime','Ime i prezime','text','',r.ime)}<label>Status</label><div class="seg"><button class="${r.stalni?'on':''}" onclick="status('${r.id}',{stalni:true})">Stalni</button><button class="${r.stalni?'':'on'}" onclick="status('${r.id}',{stalni:false})">Pomoćni</button></div>${r.stalni?inp('uplata','Mjesečna plata (KM)','number','min="0" step="any" inputmode="decimal"',r.plata??''):''}<button class="btn go" onclick="spremi('${r.id}')">Sačuvaj izmjene</button><div class="chips" style="margin:12px 0 0">${r.stalni&&+r.plata?`<button class="chip" onclick="platiPlatu('${r.id}',this)">Isplati platu ${num(+r.plata)} KM</button>`:''}<button class="chip" onclick="status('${r.id}',{aktivan:${!r.aktivan}})">${r.aktivan?'Deaktiviraj':'Aktiviraj'}</button></div></div>`:r.stalni&&r.plata!=null?`<div class="card">Mjesečna plata: <b>${num(+r.plata)} KM</b></div>`:''}
+  ${can()?prijavaCard(r):''}${statistika(r.id)}${D.licni.some(l=>l.radnik_id==r.id)?`<div class="card"><h2>Platio svojim novcem</h2>${D.licni.filter(l=>l.radnik_id==r.id).map(l=>licniRed(l,can())).join('')}</div>`:''}
   ${plata.length?`<div class="card"><h2>Isplaćene plate</h2>${plata.map(u=>stavka(u)).join('')}</div>`:''}<div class="card"><h2>Poslovi</h2>${p.map(u=>stavka(u,true)).join('')||'<small>Nema poslova.</small>'}</div>`}prof=null}
  const red=r=>{const p=D.unosi.filter(u=>u.rid==r.id&&u.tip=='posao');return`<button class="row" onclick="prof='${r.id}';f={};draw();scrollTo(0,0)">${av(r.ime)}<span class="m"><b>${esc(r.ime)}</b><small>${r.stalni&&+r.plata?'plata '+num(+r.plata)+' KM · ':''}poslova: ${p.length}${r.aktivan?'':' · neaktivan'}</small></span><span class="r">${num(km(p))} KM</span></button>`};
  const g=(n,a)=>`<div class="card"><h2>${n} <span class="chip">${a.length}</span></h2>${a.map(red).join('')||'<small>Nema nikoga. Otvori radnika i promijeni status ili dodaj novog.</small>'}</div>`;
@@ -163,8 +167,32 @@ function report(){const a=D.unosi.filter(u=>u.d.startsWith(mj)&&(!fr||u.rid==fr)
  if(O.graf)h+=bars()+sec('Najveća zarada (top 8)',R.slice(0,8).map(x=>`<div class="row">${av(x.r.ime)}<div class="m">${esc(x.r.ime)}<div class="hbar" style="width:${R[0].z?x.z/R[0].z*100:0}%"></div></div><b>${num(x.z)}</b></div>`).join('')||'<small>Nema dnevnica.</small>');
  if(O.radnici)h+=sec('Po radniku',R.map(x=>`<div class="row">${av(x.r.ime)}<div class="m">${esc(x.r.ime)}<small>broj poslova: ${x.n}</small></div><b>${num(x.z)} KM</b></div>`).join('')||'<small>Nema dnevnica.</small>');
  if(O.unosi)h+=sec(`Unosi (${a.length})`,(svi?a:a.slice(0,25)).map(u=>stavka(u,true)).join('')+(a.length>25&&!svi?`<button class="btn" style="width:100%" onclick="svi=true;draw()">Prikaži sve</button>`:'')||'<small>Nema unosa.</small>');
+ if(O.radnici&&D.licni.length){const L=D.licni.filter(l=>l.datum.startsWith(mj)&&(!fr||l.radnik_id==fr));h+=sec('Lični troškovi radnika (nisu u kasi)',L.map(l=>licniRed(l,can())).join('')||'<small>Nema unosa.</small>')}
  if(O.izvoz)h+=sec('Izvoz i kopija',`<div class="chips"><button class="chip" onclick="csv()">Preuzmi za Excel</button><button class="chip" onclick="copy()">Kopiraj sve</button>${can()?'<button class="chip" onclick="restore(this)">Uvezi iz teksta (dodaje unose)</button>':''}</div><textarea id="bk" aria-label="Tekst kopije" rows="4"></textarea>`);
  return h}
+
+function statistika(id){const a=D.raspored.filter(e=>e.radnici.includes(id)&&e.datum<=today()),d=new Date();d.setDate(1);
+ const M=Array.from({length:6},(_,i)=>new Date(d.getFullYear(),d.getMonth()-5+i,1).toLocaleDateString('sv').slice(0,7)).map(m=>({m,n:a.filter(e=>e.datum.startsWith(m)).length})),x=Math.max(1,...M.map(v=>v.n));
+ const sm=M.some(v=>v.m==f.sm)?f.sm:M[5].m,o=a.filter(e=>e.datum.startsWith(sm)),po={};o.forEach(e=>{const k=e.vrsta||'Događaj';po[k]=(po[k]||0)+1});const mx=Math.max(1,...Object.values(po));
+ return`<div class="card"><h2>Broj angažmana po mjesecu</h2><div class="bars">${M.map(v=>`<button class="${v.m==sm?'on':''}" onclick="f.sm='${v.m}';draw()" aria-label="${mname(v.m)}: ${v.n}"><em><small>${MJ[+v.m.slice(5)-1].slice(0,3)}</small>${v.n}</em><u style="height:${v.n/x*130}px"></u></button>`).join('')}</div></div>
+ <div class="card"><h2>${mname(sm)}: ${o.length}</h2>${Object.entries(po).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<div class="row"><div class="m">${esc(k)}<div class="hbar" style="width:${n/mx*100}%"></div></div><b>${n}</b></div>`).join('')||'<small>Nema angažmana.</small>'}</div>`}
+const licniRed=(l,brisi)=>{const n=D.radnici.find(r=>r.id==l.radnik_id)?.ime||'';return`<div class="row">${radnik()?'':av(n||'?')}<div class="m"><b>${esc(radnik()?l.opis:n)}</b><small>${dmy(l.datum)}${radnik()?'':' · '+esc(l.opis)}</small></div><div class="r"><b>${num(+l.iznos)} ${l.valuta=='EUR'?'€':'KM'}</b>${brisi?`<br><button class="chip" onclick="del('licni_troskovi','${l.id}',this)">Obriši</button>`:''}</div></div>`};
+const licniSum=a=>fmt(sum(a.map(l=>({i:+l.iznos,v:l.valuta=='EUR'?'€':'KM'}))));
+function mine(){const a=D.raspored.filter(e=>e.radnici.includes(ja));return`<h1>Moji zadaci</h1><div class="card"><h2>Predstojeći</h2>${a.filter(e=>e.datum>=today()).map(e=>event(e,true)).join('')||'<small>Nema dodijeljenih zadataka.</small>'}</div><div class="card"><h2>Završeni</h2>${a.filter(e=>e.datum<today()).reverse().map(e=>event(e)).join('')||'<small>Još nema.</small>'}</div>`}
+function stat(){return`<h1>Moja statistika</h1>${statistika(ja)}`}
+function trosak(){return`<h1>Moj trošak</h1><div class="card hero deco"><small>Platio svojim novcem, ukupno</small><b>${licniSum(D.licni)}</b><small>${D.licni.length} unosa · samo evidencija</small></div>
+ <div class="card">${inp('liz','Iznos','number','min="0" step="any" inputmode="decimal" class="big" placeholder="0"')}<div class="seg">${['KM','EUR'].map(v=>`<button class="${(f.lv||'KM')==v?'on':''}" onclick="f.lv='${v}';draw()">${v=='EUR'?'€':v}</button>`).join('')}</div>${inp('lop','Za šta','text','placeholder="npr. putarina"')}${inp('ld','Datum','date','',today())}<button class="btn go" onclick="mojTrosak()">Sačuvaj trošak</button></div>
+ <div class="card"><h2>Moji unosi</h2>${D.licni.map(l=>licniRed(l,true)).join('')||'<small>Još nema unosa.</small>'}</div>`}
+async function mojTrosak(){const iznos=+f.liz,opis=val('lop'),datum=val('ld',today());if(!(iznos>0)||!opis||!datum)return say('Upiši iznos, za šta i datum.');const stari=f;f={};
+ if(!await write(sb.from('licni_troskovi').insert({iznos,opis,datum,valuta:stari.lv||'KM'}))){f=stari;draw()}}
+async function novaObaveza(){const naziv=val('nova');if(!naziv)return say('Upiši naziv.');if(D.obaveze.some(o=>o.naziv.toLowerCase()==naziv.toLowerCase()))return say('Ta obaveza već postoji.');delete f.nova;await write(sb.from('obaveze').insert({naziv}),'Obaveza dodana.')}
+function prijavaCard(r){const c=D.clanovi.find(c=>c.radnik_id==r.id),ime=c?c.email.replace(DOMEN,''):'';
+ return`<div class="card"><h2>Prijava za radnika</h2><small style="margin-bottom:10px">${c?'Prijava postoji: <b>'+esc(ime)+'</b>. Upiši novu lozinku da je promijeniš.':'Radnik vidi raspored, svoju statistiku i svoje troškove.'}</small>${inp('plog','Korisničko ime ili email','text','autocapitalize="none" autocorrect="off" autocomplete="off"',ime||mail(r.ime).replace(DOMEN,''))}${inp('ploz','Lozinka (najmanje 8 znakova)','text','autocapitalize="none" autocorrect="off" autocomplete="off"')}<button class="btn go" onclick="prijava('${r.id}')">${c?'Sačuvaj prijavu':'Napravi prijavu'}</button>${c?`<p style="margin-bottom:0"><button class="chip" onclick="ukloni('${r.id}',this)">Ukloni prijavu</button></p>`:''}</div>`}
+async function pozovi(body,ok){if(busy)return;busy=true;let g='';try{const{data,error}=await sb.functions.invoke('prijava-radnika',{body});if(error||!data?.ok)g=data?.greska||'Nije uspjelo. Provjeri internet i pokušaj ponovo.'}catch(e){g='Nije uspjelo. Provjeri internet.'}
+ if(g){busy=false;return say(g)}try{await fetchAll()}catch(e){}busy=false;delete f.ploz;delete f.plog;say(ok);draw()}
+function prijava(id){const r=D.radnici.find(x=>x.id==id),loz=val('ploz');if(loz.length<8)return say('Lozinka mora imati najmanje 8 znakova.');const c=D.clanovi.find(c=>c.radnik_id==id);
+ pozovi({akcija:'spremi',radnik_id:id,email:mail(val('plog',c?c.email:mail(r.ime))),lozinka:loz},'Prijava sačuvana.')}
+function ukloni(id,b){if(!b.dataset.ok){b.dataset.ok=1;return b.textContent='Potvrdi uklanjanje'}pozovi({akcija:'ukloni',radnik_id:id},'Prijava uklonjena.')}
 
 /* radnje */
 function go(t){if(t!=tab){anim=true;f={};sel=[];dod=[];trazi='';ev=null;prof=null;ed=null;svi=false}tab=t;draw();scrollTo(0,0)}
@@ -191,16 +219,16 @@ function platiPlatu(id,b){if(!b.dataset.ok){b.dataset.ok=1;return b.textContent=
 function pomjeri(n){const[y,m]=kmj.split('-').map(Number);kmj=new Date(y,m-1+n,1).toLocaleDateString('sv').slice(0,7);dan=kmj+'-01';ev=null;draw()}
 function noviEv(){ev={};f={};sel=[];trazi='';draw();$('forma').scrollIntoView()}
 function zatvori(){ev=null;f={};sel=[];trazi='';draw()}
-function urediEv(id){const e=D.raspored.find(x=>x.id==id);ev={id};dan=e.datum;f={naziv:e.naziv,mjesto:e.mjesto,vrijeme:e.vrijeme,nap:e.napomena,dat:e.datum};sel=[...e.radnici];trazi='';draw();$('forma').scrollIntoView()}
-async function saveEv(){const datum=val('dat',dan),naziv=val('naziv');if(!naziv||!datum)return say('Upiši događaj i datum.');
- const row={datum,naziv,mjesto:val('mjesto'),vrijeme:val('vrijeme'),napomena:val('nap'),radnici:sel};
+function urediEv(id){const e=D.raspored.find(x=>x.id==id);ev={id};dan=e.datum;f={vr:e.vrsta,naziv:e.naziv,mjesto:e.mjesto,vrijeme:e.vrijeme,nap:e.napomena,dat:e.datum};sel=[...e.radnici];trazi='';draw();$('forma').scrollIntoView()}
+async function saveEv(){const datum=val('dat',dan),vrsta=f.vr||'Događaj',naziv=val('naziv')||(vrsta=='Događaj'?'':vrsta);if(!naziv||!datum)return say('Upiši događaj i datum.');
+ const row={datum,naziv,vrsta,mjesto:val('mjesto'),vrijeme:val('vrijeme'),napomena:val('nap'),radnici:sel};
  const stari={ev,f,sel};ev=null;f={};sel=[];dan=datum;kmj=datum.slice(0,7);
  if(!await write(stari.ev.id?sb.from('raspored').update(row).eq('id',stari.ev.id):sb.from('raspored').insert(row))){({ev,f,sel}=stari);draw()}}
 function odradjeno(id){const e=D.raspored.find(x=>x.id==id);go('add');vrsta='posao';sel=[...e.radnici];f={dat:e.datum,mje:e.mjesto||e.naziv};draw()}
 function podijeli(id){const e=D.raspored.find(x=>x.id==id),n=e.radnici.map(i=>D.radnici.find(r=>r.id==i)?.ime).filter(Boolean);
  const t=[`📅 ${dmy(e.datum)} ${e.vrijeme}`.trim(),e.naziv,e.mjesto&&'📍 '+e.mjesto,e.napomena,n.length&&'Ekipa: '+n.join(', ')].filter(Boolean).join('\n');
  if(navigator.share)navigator.share({text:t}).catch(()=>{});else navigator.clipboard?.writeText(t).then(()=>say('Kopirano.'),()=>say('Kopiranje nije uspjelo.'))}
-function copy(){const t=JSON.stringify({ljudi:D.radnici.map(r=>r.ime),radnici:D.radnici,unosi:D.unosi,raspored:D.raspored});$('bk').value=t;$('bk').select();navigator.clipboard?.writeText(t).then(()=>say('Kopirano.'),()=>{})}
+function copy(){const t=JSON.stringify({ljudi:D.radnici.map(r=>r.ime),radnici:D.radnici,unosi:D.unosi,raspored:D.raspored,obaveze:D.obaveze,licni:D.licni});$('bk').value=t;$('bk').select();navigator.clipboard?.writeText(t).then(()=>say('Kopirano.'),()=>{})}
 async function restore(){try{const x=JSON.parse($('bk').value);if(!Array.isArray(x.ljudi)||!x.unosi.every(u=>u.i>=0&&['KM','€'].includes(u.v)))throw 0;
  const novi=x.ljudi.filter(n=>!D.radnici.some(r=>r.ime==n));if(novi.length){await q(sb.from('radnici').insert(novi.map(ime=>({ime}))));await fetchAll()}
  await write(sb.from('unosi').insert(x.unosi.map(u=>({tip:u.tip,datum:u.d,iznos:u.i,valuta:u.v=='€'?'EUR':'KM',opis:u.o,isplaceno:u.pl!==false,radnik_id:u.r?D.radnici.find(r=>r.ime==u.r).id:null}))),'Uvezeno.')}catch(e){say('Uvoz nije uspio.')}}
@@ -210,9 +238,10 @@ function csv(){const c=v=>'"'+String(v??'').replace(/^[=+\-@]/,"'$&").replace(/"
 
 function draw(){
  if(!can()&&tab=='add')tab='home';
- const T=[['home','Početna','home'],['cal','Raspored','cal'],['add','Unos','plus'],['team','Radnici','users'],['report','Izvještaj','chart']].filter(t=>can()||t[0]!='add');
+ const T=radnik()?[['cal','Raspored','cal'],['mine','Moji zadaci','users'],['exp','Moj trošak','wallet'],['stat','Statistika','chart']]:[['home','Početna','home'],['cal','Raspored','cal'],['add','Unos','plus'],['team','Radnici','users'],['report','Izvještaj','chart']].filter(t=>can()||t[0]!='add');
+ if(!T.some(t=>t[0]==tab))tab=T[0][0];
  $('nav').innerHTML=T.map(([k,l,i])=>`<button class="${k==tab?'on':''} ${k=='add'?'plus':''}" onclick="go('${k}')" ${k==tab?'aria-current="page"':''}><span>${ico(i)}</span>${l}</button>`).join('');
- $('v').innerHTML=`<div class="${anim?'fade':''}"><header><div class="logo"></div><b>Dnevnice i kasa</b><button class="ic" aria-label="Odjavi se" onclick="out()">${ico('out')}</button></header><div style="height:14px"></div>${({home,cal:kal,add:unos,team:ljudi,report})[tab]()}</div>`;anim=false}
+ $('v').innerHTML=`<div class="${anim?'fade':''}"><header><div class="logo"></div><b>${radnik()?'Yubacom ekipa':'Dnevnice i kasa'}</b><button class="ic" aria-label="Odjavi se" onclick="out()">${ico('out')}</button></header><div style="height:14px"></div>${({home,cal:kal,add:unos,team:ljudi,report,mine,exp:trosak,stat})[tab]()}</div>`;anim=false}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 load();
 </script></body></html>
