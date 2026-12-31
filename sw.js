@@ -1,4 +1,4 @@
-const C='dnevnice-v14';
+const C='dnevnice-v15';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(clients.claim()));
 self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);
