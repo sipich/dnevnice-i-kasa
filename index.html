@@ -89,7 +89,7 @@ const DOD=['kamion','realizacija','postavka','skidanje','istovar'];
 const prazno=()=>({radnici:[],unosi:[],raspored:[],obaveze:[],licni:[],clanovi:[],vozila:[],vob:[],dani:[]});
 let D=prazno(),uloga='',ja=null,dz={},sub=false,vz=null,ko=null,perm={},busy=false,anim=true;
 let tab='home',vrsta='posao',sel=[],dod=[],f={},trazi='',dan=today(),kmj=today().slice(0,7),ev=null,prof=null,ed=null,mj=today().slice(0,7),fr='',ft='',svi=false;
-let O={graf:1,radnici:0,unosi:1,izvoz:0};try{O={...O,...JSON.parse(localStorage.getItem('prikaz2'))}}catch(e){}
+let O={graf:1,radnici:0,tro:1,unosi:1,izvoz:0};try{O={...O,...JSON.parse(localStorage.getItem('prikaz2'))}}catch(e){}
 const can=()=>uloga=='voditelj',radnik=()=>uloga=='radnik';
 /* dozvole: 0 ništa, 1 gleda, 2 uređuje. Isto pravilo provjerava i baza. */
 const PODRUCJA=[['vozni_park','Vozni park','vozila i obaveze'],['raspored','Raspored','događaji i ekipa'],['unos','Unos troškova i ulaza','dnevnice upisuješ samo ti; bez dozvole za kasu vidi samo svoje unose'],['kasa','Kasa i izvještaj','stanje, iznosi, plate'],['radnici','Radnici','popis i podaci']];
@@ -133,8 +133,9 @@ const km=a=>sum(a).KM;
 
 /* dijelovi */
 const av=n=>{const h=[...n].reduce((a,c)=>(a*31+c.charCodeAt(0))%360,7);return`<span class="av" style="--h:${h}">${esc(n.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span>`};
+const radnikIzbor=(sada,attr)=>`<select ${attr}><option value="">Niko</option>${D.radnici.filter(r=>r.aktivan||r.id==sada).map(r=>`<option value="${r.id}" ${r.id==sada?'selected':''}>${esc(r.ime)}</option>`).join('')}</select>`;
 function stavka(u,uredi){uredi=uredi&&(L('kasa')==2||L('unos')==2&&u.kr==moj);const n=u.r||(u.tip=='ulaz'?'Ulaz':'Trošak'),x=ed==u.id;
- return`<div class="row">${u.r?av(u.r):`<span class="av" style="--h:${u.tip=='ulaz'?135:10}">${ico(u.tip=='ulaz'?'cash':'wallet')}</span>`}<div class="m"><b>${esc(n)}</b><small>${dmy(u.d)} · ${esc(u.o)}</small>${uredi&&u.tip=='posao'&&!u.pl?`<button class="chip" onclick="pay('${u.id}')">Označi isplaćeno</button>`:u.tip=='posao'&&!u.pl?'<small class="neg">Nije isplaćeno</small>':''}${x?`<input id="ei" type="number" step="any" min="0" value="${u.i}"><button class="chip on" onclick="izmijeni('${u.id}')">Sačuvaj iznos</button>`:''}</div><div class="r"><b class="${u.tip=='ulaz'?'pos':'neg'}">${u.tip=='ulaz'?'+':'−'}${num(u.i)} ${u.v}</b>${uredi?`<br><button class="x" aria-label="Izmijeni iznos" onclick="ed='${u.id}';draw()">✎</button><button class="x" aria-label="Obriši" onclick="del('unosi','${u.id}',this)">✕</button>`:''}</div></div>`}
+ return`<div class="row">${u.r?av(u.r):`<span class="av" style="--h:${u.tip=='ulaz'?135:10}">${ico(u.tip=='ulaz'?'cash':'wallet')}</span>`}<div class="m"><b>${esc(n)}</b><small>${dmy(u.d)} · ${esc(u.o)}</small>${uredi&&u.tip=='posao'&&!u.pl?`<button class="chip" onclick="pay('${u.id}')">Označi isplaćeno</button>`:u.tip=='posao'&&!u.pl?'<small class="neg">Nije isplaćeno</small>':''}${x?`<input id="ei" type="number" step="any" min="0" value="${u.i}">${u.tip=='trosak'?`<label for="er">Za radnika</label>${radnikIzbor(u.rid,'id="er"')}`:''}<button class="chip on" onclick="izmijeni('${u.id}')">Sačuvaj izmjenu</button>`:''}</div><div class="r"><b class="${u.tip=='ulaz'?'pos':'neg'}">${u.tip=='ulaz'?'+':'−'}${num(u.i)} ${u.v}</b>${uredi?`<br><button class="x" aria-label="Izmijeni iznos" onclick="ed='${u.id}';draw()">✎</button><button class="x" aria-label="Obriši" onclick="del('unosi','${u.id}',this)">✕</button>`:''}</div></div>`}
 const STATUS={potvrdeno:'Potvrđeno',nepotvrdeno:'Nepotvrđeno',odgodeno:'Odgođeno'};
 const st=e=>e.status||'potvrdeno';
 function event(e,full){const imena=e.radnici.map(i=>D.radnici.find(r=>r.id==i)?.ime).filter(Boolean),moj=radnik()&&e.radnici.includes(ja);
@@ -172,7 +173,7 @@ function unos(){if(!can()&&vrsta=='posao')vrsta='trosak';const s=`<div class="se
  const k=KAT[vrsta],kat=f.kat||k[0][0],a=D.unosi.filter(u=>u.tip==vrsta),m=a.filter(u=>u.d.startsWith(today().slice(0,7)));
  const po=k.map(([n])=>[n,km(m.filter(u=>u.o==n||u.o.startsWith(n+':')))]).filter(x=>x[1]),x=Math.max(...po.map(p=>p[1]));
  return`<h1>${vrsta=='ulaz'?'Novi ulaz':'Novi trošak'}</h1>${s}<div class="card hero deco"><small>${L('kasa')?(vrsta=='ulaz'?'Ušlo':'Potrošeno')+' ovaj mjesec':'Tvoji unosi ovaj mjesec'}</small>${veliki(sum(m))}<small>${m.length} unosa</small></div>
- <div class="card">${iznos('Iznos')}<label>${vrsta=='ulaz'?'Odakle':'Vrsta'}</label><div class="tiles">${k.map(([n,i])=>`<button class="${kat==n?'on':''}" onclick="f.kat='${n}';draw()">${ico(i)}${n}</button>`).join('')}</div>${inp('dat','Datum','date','',today())}${inp('op','Opis','text','placeholder="npr. Banja Luka, kombi"')}<button class="btn go" onclick="add()">Sačuvaj ${vrsta=='ulaz'?'ulaz':'trošak'}</button></div>
+ <div class="card">${iznos('Iznos')}<label>${vrsta=='ulaz'?'Odakle':'Vrsta'}</label><div class="tiles">${k.map(([n,i])=>`<button class="${kat==n?'on':''}" onclick="f.kat='${n}';draw()">${ico(i)}${n}</button>`).join('')}</div>${vrsta=='trosak'?`<label for="tr">Za radnika (nije obavezno)</label>${radnikIzbor(f.tr,'id="tr" onchange="f.tr=this.value"')}`:''}${inp('dat','Datum','date','',today())}${inp('op','Opis','text','placeholder="npr. Banja Luka, kombi"')}<button class="btn go" onclick="add()">Sačuvaj ${vrsta=='ulaz'?'ulaz':'trošak'}</button></div>
  ${po.length?`<div class="card"><h2>Po vrsti, ovaj mjesec</h2>${po.map(p=>`<div class="row"><div class="m">${p[0]}<div class="hbar" style="width:${p[1]/x*100}%"></div></div><b>${num(p[1])} KM</b></div>`).join('')}</div>`:''}
  <div class="card"><h2>Posljednji unosi</h2>${a.slice(0,8).map(u=>stavka(u,true)).join('')||'<small>Još nema unosa.</small>'}</div>`}
 function kal(){const[y,m]=kmj.split('-').map(Number),n=new Date(y,m,0).getDate(),prazno=(new Date(y,m-1,1).getDay()+6)%7;
@@ -196,14 +197,19 @@ function report(){const a=D.unosi.filter(u=>u.d.startsWith(mj)&&(!fr||u.rid==fr)
  const R=D.radnici.map(r=>{const p=a.filter(u=>u.tip=='posao'&&u.rid==r.id);return{r,n:p.length,z:km(p)}}).filter(x=>x.n).sort((x,y)=>y.z-x.z),sec=(n,b)=>`<div class="card"><h2>${n}</h2>${b}</div>`;
  let h=`<h1>Izvještaj</h1><div class="card"><details ${f.fo?'open':''} ontoggle="f.fo=this.open"><summary>Filteri: ${mj?mname(mj):'sve vrijeme'}</summary><label for="fm">Mjesec</label><input id="fm" type="month" value="${mj}" onchange="mj=this.value;draw()"><p style="margin-top:0"><button class="btn" onclick="mj='';draw()">Sve vrijeme</button></p><select aria-label="Radnik" onchange="fr=this.value;draw()"><option value="">Svi radnici</option>${D.radnici.map(r=>`<option value="${r.id}" ${r.id==fr?'selected':''}>${esc(r.ime)}</option>`).join('')}</select><select aria-label="Vrsta" onchange="ft=this.value;draw()">${[['','Sve vrste'],['posao','Dnevnice'],['trosak','Troškovi'],['ulaz','Ulazi']].map(([v,l])=>`<option value="${v}" ${v==ft?'selected':''}>${l}</option>`).join('')}</select></details></div>
  <div class="grid">${[['Ušlo',t('ulaz')],['Dnevnice',t('posao')],['Troškovi',t('trosak')],['Dugujem (ukupno)',dug()]].map(([l,v])=>`<div class="card deco"><small>${l}</small>${mali(v)}</div>`).join('')}</div>
- <div class="chips">${[['graf','Grafovi'],['radnici','Radnici'],['unosi','Unosi'],['izvoz','Izvoz']].map(([k,l])=>`<button class="chip ${O[k]?'on':''}" onclick="vid('${k}')">${l}</button>`).join('')}</div>`;
+ <div class="chips">${[['graf','Grafovi'],['radnici','Radnici'],['tro','Troškovi po radniku'],['unosi','Unosi'],['izvoz','Izvoz']].map(([k,l])=>`<button class="chip ${O[k]?'on':''}" onclick="vid('${k}')">${l}</button>`).join('')}</div>`;
  if(O.graf)h+=bars()+sec('Najveća zarada (top 8)',R.slice(0,8).map(x=>`<div class="row">${av(x.r.ime)}<div class="m">${esc(x.r.ime)}<div class="hbar" style="width:${R[0].z?x.z/R[0].z*100:0}%"></div></div><b>${num(x.z)}</b></div>`).join('')||'<small>Nema dnevnica.</small>');
  if(O.radnici)h+=sec('Po radniku',R.map(x=>`<div class="row">${av(x.r.ime)}<div class="m">${esc(x.r.ime)}<small>broj poslova: ${x.n}</small></div><b>${num(x.z)} KM</b></div>`).join('')||'<small>Nema dnevnica.</small>');
+ if(O.tro&&(!ft||ft=='trosak'))h+=sec('Troškovi po radniku · '+(mj?mname(mj):'sve vrijeme'),troskovi(a.filter(u=>u.tip=='trosak')));
  if(O.unosi)h+=sec(`Unosi (${a.length})`,(svi?a:a.slice(0,25)).map(u=>stavka(u,true)).join('')+(a.length>25&&!svi?`<button class="btn" style="width:100%" onclick="svi=true;draw()">Prikaži sve</button>`:'')||'<small>Nema unosa.</small>');
  if(O.radnici&&D.licni.length){const L=D.licni.filter(l=>l.datum.startsWith(mj)&&(!fr||l.radnik_id==fr));h+=sec('Lični troškovi radnika (nisu u kasi)',L.map(l=>licniRed(l,can())).join('')||'<small>Nema unosa.</small>')}
  if(O.izvoz)h+=sec('Izvoz i kopija',`<div class="chips"><button class="chip" onclick="csv()">Preuzmi za Excel</button><button class="chip" onclick="copy()">Kopiraj sve</button>${can()?'<button class="chip" onclick="restore(this)">Uvezi iz teksta (dodaje unose)</button>':''}</div><textarea id="bk" aria-label="Tekst kopije" rows="4"></textarea>`);
  return h}
 
+function troskovi(a){const G={};a.forEach(u=>(G[u.rid||'']??=[]).push(u));
+ const iznos=t=>`<div class="r"><b>${num(t.KM)} KM</b>${t['€']?`<small><b>${num(t['€'])} €</b></small>`:''}</div>`,br=n=>n+(n%10==1&&n%100!=11?' trošak':n%10>1&&n%10<5&&(n%100<12||n%100>14)?' troška':' troškova');
+ return Object.entries(G).map(([id,l])=>({id,l,t:sum(l),ime:D.radnici.find(r=>r.id==id)?.ime||''})).sort((x,y)=>!x.id-!y.id||y.t.KM-x.t.KM||y.t['€']-x.t['€']).map(g=>{const k=g.id||'bez',o=f.tx==k;
+  return`<button class="row" aria-expanded="${o}" onclick="f.tx=f.tx=='${k}'?null:'${k}';draw()">${g.id?av(g.ime||'?'):''}<span class="m"><b>${esc(g.id?g.ime:'Bez radnika')}</b><small>${br(g.l.length)} ${o?'▾':'▸'}</small></span>${iznos(g.t)}</button>${o?`<div style="padding:4px 0 8px 52px;border-bottom:1px solid var(--line)">${g.l.map(u=>`<small>${dmy(u.d)} · ${esc(u.o)} · <b>${num(u.i)} ${u.v}</b></small>`).join('')}</div>`:''}`}).join('')||'<small>Nema troškova.</small>'}
 function angazmani(id){const e=D.raspored.filter(e=>e.radnici.includes(id)&&e.datum<=today()&&st(e)=='potvrdeno'),ima=new Set(e.map(x=>x.datum));
  const p=radnik()&&id==ja?D.dani.map(x=>x.datum):D.unosi.filter(u=>u.tip=='posao'&&u.rid==id&&!u.o.startsWith('NAPOMENA')).map(u=>u.d);
  return e.concat(p.filter(d=>!ima.has(d)).map(d=>({datum:d,vrsta:'Događaj'})))}
@@ -245,12 +251,12 @@ async function add(){const i=parseFloat(f.iz),d=val('dat',today()),v=f.va=='€'
  let rows;
  if(vrsta=='posao'){if(!sel.length||!val('mje'))return say('Izaberi radnika i upiši lokaciju.');
   rows=sel.map(id=>({tip:'posao',datum:d,iznos:i,valuta:v,radnik_id:id,opis:[val('mje'),...dod].join(' + '),isplaceno:f.pl!='ne'}))}
- else rows={tip:vrsta,datum:d,iznos:i,valuta:v,radnik_id:null,opis:(f.kat||KAT[vrsta][0][0])+(val('op')?': '+val('op'):''),isplaceno:true};
+ else rows={tip:vrsta,datum:d,iznos:i,valuta:v,radnik_id:vrsta=='trosak'&&f.tr||null,opis:(f.kat||KAT[vrsta][0][0])+(val('op')?': '+val('op'):''),isplaceno:true};
  const stari={f,sel,dod};f={dat:d};sel=[];dod=[];
  if(!await write(sb.from('unosi').insert(rows))){({f,sel,dod}=stari);draw()}}
 function del(t,id,b){if(b.dataset.ok)return write(sb.from(t).delete().eq('id',id),'Obrisano.');b.dataset.ok=1;b.textContent='Obriši?'}
 const pay=id=>write(sb.from('unosi').update({isplaceno:true}).eq('id',id));
-async function izmijeni(id){const i=parseFloat($('ei').value);if(!(i>=0))return say('Upiši iznos.');ed=null;await write(sb.from('unosi').update({iznos:i}).eq('id',id))}
+async function izmijeni(id){const i=parseFloat($('ei').value);if(!(i>=0))return say('Upiši iznos.');const p={iznos:i};if($('er'))p.radnik_id=$('er').value||null;ed=null;await write(sb.from('unosi').update(p).eq('id',id))}
 async function person(){const ime=val('ime');if(!ime)return say('Upiši ime.');if(D.radnici.some(r=>r.ime.toLowerCase()==ime.toLowerCase()))return say('Taj radnik već postoji.');
  const s=f.st=='da',stari=f;f={};if(!await write(can()?sb.from('radnici').insert({ime,stalni:s,plata:s&&stari.plata?+stari.plata:null}):sb.rpc('radnik_spremi',{p_id:null,p_podaci:{ime,stalni:s,plata:s&&stari.plata?+stari.plata:null}}),'Radnik dodan.')){f=stari;draw()}}
 const radnikUpd=(id,p)=>can()?sb.from('radnici').update(p).eq('id',id):sb.rpc('radnik_spremi',{p_id:id,p_podaci:p});
