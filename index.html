@@ -232,7 +232,7 @@ function ukloni(id,b){if(!b.dataset.ok){b.dataset.ok=1;return b.textContent='Pot
 
 /* radnje */
 let hist=[],unazad=false;
-const snap=()=>({tab,sub,vz,ko,perm:{...perm},prof,ev:ev&&{...ev},vrsta,kmj,dan,mj,fr,ft,f:{...f},sel:[...sel],dod:[...dod],trazi,svi,y:scrollY});
+const snap=()=>({tab,sub,vz,ko,perm:{...perm},prof,ev:ev&&{...ev},vrsta,kmj,dan,mj,fr,ft,f:Object.fromEntries(Object.entries(f).filter(([k])=>!k.startsWith('pw'))),sel:[...sel],dod:[...dod],trazi,svi,y:scrollY});
 function zapamti(){hist.push(snap());if(hist.length>30)hist.shift()}
 function nazad(){const p=hist.pop();if(!p)return;let y;({tab,sub,vz,ko,perm,prof,ev,vrsta,kmj,dan,mj,fr,ft,f,sel,dod,trazi,svi,y}=p);ed=null;unazad=true;draw();scrollTo(0,y)}
 function otvoriRadnika(id){zapamti();prof=id;f={};anim=true;draw();scrollTo(0,0)}
@@ -354,12 +354,22 @@ function korisnik(){const c=D.clanovi.find(c=>c.email==ko&&c.uloga!='voditelj');
 async function spremiDozvole(){const c=D.clanovi.find(c=>c.email==ko),p=Object.fromEntries(PODRUCJA.map(([k])=>[k,String(perm[k]??nivoClana(c,k))]));
  if(await write(sb.rpc('postavi_dozvole',{p_email:ko,p_dozvole:p}),'Dozvole sačuvane.')){perm={};draw()}}
 
+/* moj profil */
+function profil(){const r=D.radnici.find(x=>x.id==ja),ime=r?.ime||(can()?'Voditelj':uloga=='direktor'?'Direktor':'Radnik');
+ return`<h1>Moj profil</h1><div class="card hero deco"><small>${r?(r.stalni?'Stalno zaposlen':'Pomoćni'):can()?'Voditelj':'Direktor'}</small><b>${esc(ime)}</b><small>Prijava: ${esc(moj.replace(DOMEN,''))}</small></div>
+ <form class="card" onsubmit="promijeniLozinku();return false"><h2>Promjena lozinke</h2>${inp('pws','Trenutna lozinka','password','autocomplete="current-password"')}${inp('pwn','Nova lozinka (najmanje 8 znakova)','password','autocomplete="new-password"')}${inp('pwp','Ponovi novu lozinku','password','autocomplete="new-password"')}<button class="btn go">Promijeni lozinku</button></form>`}
+async function promijeniLozinku(){const stara=f.pws||'',nova=f.pwn||'';if(!stara)return say('Upiši trenutnu lozinku.');if(nova.length<8)return say('Nova lozinka mora imati najmanje 8 znakova.');if(nova!==(f.pwp||''))return say('Nove lozinke se ne podudaraju.');
+ if(busy)return;busy=true;let g='';
+ try{const a=await sb.auth.signInWithPassword({email:moj,password:stara});if(a.error)g='Trenutna lozinka nije tačna ili nema interneta.';
+  else{const b=await sb.auth.updateUser({password:nova});if(b.error)g='Lozinka nije promijenjena. Probaj drugu novu lozinku.'}}catch(e){g='Lozinka nije promijenjena. Provjeri internet.'}
+ busy=false;if(g)return say(g);f={};say('Lozinka je promijenjena.');draw()}
+
 /* meni i crtanje */
 function otvori(t,id){meni(false);zapamti();if(t=='vozilo')vz=id;if(t=='korisnik'){ko=id;perm={}}tab=t;sub=true;f={};ev=null;prof=null;ed=null;anim=true;draw();scrollTo(0,0)}
 const tabovi=()=>(radnik()?[L('raspored')&&['cal','Raspored','cal'],['mine','Moji zadaci','users'],ja&&['exp','Moj trošak','wallet'],['stat','Statistika','chart']]
  :[L('kasa')&&['home','Početna','home'],L('raspored')&&['cal','Raspored','cal'],L('unos')==2&&['add','Unos','plus'],L('radnici')&&['team','Radnici','users'],L('kasa')&&['report','Izvještaj','chart']]).filter(Boolean);
 /* radniku se dodatne dozvole pojavljuju u meniju, donja traka mu ostaje ista */
-const stavkeMenija=()=>[...(radnik()?[L('kasa')&&['home','Kasa','wallet'],L('unos')==2&&['add','Unos','plus'],L('radnici')&&['team','Radnici','users'],L('kasa')&&['report','Izvještaj','chart']]:[]),L('vozni_park')&&['vozni','Vozni park','truck'],can()&&['admin','Admin','shield']].filter(Boolean);
+const stavkeMenija=()=>[...(radnik()?[L('kasa')&&['home','Kasa','wallet'],L('unos')==2&&['add','Unos','plus'],L('radnici')&&['team','Radnici','users'],L('kasa')&&['report','Izvještaj','chart']]:[]),L('vozni_park')&&['vozni','Vozni park','truck'],can()&&['admin','Admin','shield'],['profil','Moj profil','boss']].filter(Boolean);
 function meni(on){const m=$('meni');if(!on)return m.classList.remove('on');
  m.innerHTML=`<div class="shade" onclick="meni(false)"></div><div class="drawer" role="dialog" aria-label="Meni"><b>Meni</b>${stavkeMenija().map(([k,l,i])=>`<button class="di ${k==tab?'on':''}" onclick="go('${k}',true)">${ico(i)}${l}</button>`).join('')}${can()?'':`<button class="di" onclick="out()">${ico('out')}Odjavi se</button>`}</div>`;
  m.offsetWidth;m.classList.add('on')}
@@ -369,7 +379,7 @@ function draw(){
  if(!dozvoljeno.includes(tab)){tab=T[0]?.[0]||'mine';sub=false}
  $('nav').innerHTML=T.map(([k,l,i])=>`<button class="${k==tab?'on':''} ${k=='add'?'plus':''}" onclick="go('${k}')" ${k==tab?'aria-current="page"':''}><span>${ico(i)}</span>${l}</button>`).join('');
  const ima=hist.length>0&&(sub||!!prof||!!ev);$('nazad').className=ima?'on':'';$('nazad').innerHTML=ico('back');
- $('v').innerHTML=`<div class="${unazad?'fade-back':anim?'fade':''}"><header>${ima?'<div class="spacer"></div>':`<button class="ic gr" aria-label="Meni" onclick="meni(true)">${ico('menu')}</button>`}<b>${radnik()?'Yubacom ekipa':'Dnevnice i kasa'}</b></header><div style="height:14px"></div>${({home,cal:kal,add:unos,team:ljudi,report,mine,exp:trosak,stat,vozni,vozilo,novov,admin,korisnik})[tab]()}</div>`;anim=false;unazad=false}
+ $('v').innerHTML=`<div class="${unazad?'fade-back':anim?'fade':''}"><header>${ima?'<div class="spacer"></div>':`<button class="ic gr" aria-label="Meni" onclick="meni(true)">${ico('menu')}</button>`}<b>${radnik()?'Yubacom ekipa':'Dnevnice i kasa'}</b></header><div style="height:14px"></div>${({home,cal:kal,add:unos,team:ljudi,report,mine,exp:trosak,stat,vozni,vozilo,novov,admin,korisnik,profil})[tab]()}</div>`;anim=false;unazad=false}
 let px=null,py=0,dx=0;
 addEventListener('touchstart',e=>{const t=e.touches[0];px=e.touches.length==1&&t.clientX<32&&hist.length&&!es?t.clientX:null;py=t.clientY;dx=0},{passive:true});
 addEventListener('touchmove',e=>{if(px==null)return;const t=e.touches[0],x=t.clientX-px;if(!dx&&Math.abs(t.clientY-py)>Math.abs(x)){px=null;return}dx=Math.max(0,x);e.preventDefault();$('v').style.transition='none';$('v').style.transform=`translateX(${dx}px)`;$('v').style.opacity=1-Math.min(dx/500,.6)},{passive:false});
