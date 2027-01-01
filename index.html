@@ -98,12 +98,12 @@ const zadano=(u,k)=>u=='direktor'?(k=='unos'?0:1):k=='raspored'?1:0;
 const L=k=>can()?2:+(dz[k]??zadano(uloga,k));
 const DOMEN='@radnik.invalid',mail=x=>{x=x.trim().toLowerCase();return x.includes('@')?x:x.replace(/č|ć/g,'c').replace(/š/g,'s').replace(/ž/g,'z').replace(/đ/g,'dj').replace(/[^a-z0-9._-]+/g,'.')+DOMEN};
 
-let moj='';
+let moj='',mojeIme='';
 let tm;function say(t){$('msg').textContent=t;clearTimeout(tm);if(t)tm=setTimeout(()=>$('msg').textContent='',3500)}
 async function q(p){const{data,error}=await p;if(error)throw error;return data}
 async function all(t){let a=[],x;do{x=await q(sb.from(t).select('*').order('id').range(a.length,a.length+999));a=a.concat(x)}while(x.length==1000);return a}
 async function fetchAll(){
- D.dani=radnik()?await q(sb.rpc('moji_dani')):[];const[r,u,s,o,l,c,v,vo]=await Promise.all([can()?all('radnici'):q(sb.rpc('radnici_popis')),L('kasa')||L('unos')==2?all('unosi'):[],L('raspored')?all('raspored'):[],L('raspored')?all('obaveze'):[],all('licni_troskovi'),can()?q(sb.from('clanovi').select('email,uloga,radnik_id,dozvole,user_id')):[],L('vozni_park')?all('vozila'):[],L('vozni_park')?all('vozilo_obaveze'):[]]);
+ D.dani=radnik()?await q(sb.rpc('moji_dani')):[];const[r,u,s,o,l,c,v,vo]=await Promise.all([can()?all('radnici'):q(sb.rpc('radnici_popis')),L('kasa')||L('unos')==2?all('unosi'):[],L('raspored')?all('raspored'):[],L('raspored')?all('obaveze'):[],all('licni_troskovi'),can()?q(sb.from('clanovi').select('email,uloga,radnik_id,dozvole,user_id,ime')):[],L('vozni_park')?all('vozila'):[],L('vozni_park')?all('vozilo_obaveze'):[]]);
  D.vozila=v.sort((a,b)=>a.naziv.localeCompare(b.naziv,'bs'));D.vob=vo;
  D.radnici=r.sort((a,b)=>a.ime.localeCompare(b.ime,'bs'));
  const by=Object.fromEntries(r.map(x=>[x.id,x.ime]));
@@ -112,9 +112,9 @@ async function fetchAll(){
  D.obaveze=o.sort((a,b)=>a.naziv.localeCompare(b.naziv,'bs'));D.licni=l.sort((a,b)=>b.datum.localeCompare(a.datum));D.clanovi=c}
 async function load(){
  const{data:{session}}=await sb.auth.getSession();if(!session)return login();
- try{const c=await q(sb.from('clanovi').select('uloga,radnik_id,dozvole').eq('email',session.user.email.toLowerCase()));
+ try{const c=await q(sb.from('clanovi').select('uloga,radnik_id,dozvole,ime').eq('email',session.user.email.toLowerCase()));
   if(!c.length){await sb.auth.signOut();login();return say('Ovaj email nema pristup.')}
-  uloga=c[0].uloga;ja=c[0].radnik_id;dz=c[0].dozvole||{};moj=session.user.email.toLowerCase();if(radnik()&&tab=='home')tab='cal';await fetchAll();draw()}
+  uloga=c[0].uloga;ja=c[0].radnik_id;dz=c[0].dozvole||{};mojeIme=c[0].ime||'';moj=session.user.email.toLowerCase();if(radnik()&&tab=='home')tab='cal';await fetchAll();draw()}
  catch(e){$('v').innerHTML='<div class="card">Greška pri učitavanju. Provjeri internet.<p><button class="btn" onclick="load()">Pokušaj ponovo</button></p></div>'}}
 function login(){hist=[];meni(false);zatvoriEkipu();$('nazad').className='';$('nav').innerHTML='';$('v').innerHTML=`<div style="padding-top:12vh" class="fade"><header><div class="logo"></div><b>Dnevnice i kasa</b></header><h1>Prijava</h1><form class="card" onsubmit="signin();return false"><label for="em">Email ili korisničko ime</label><input id="em" type="text" autocapitalize="none" autocorrect="off" autocomplete="username"><label for="lz">Lozinka</label><input id="lz" type="password" autocomplete="current-password"><button class="btn go">Prijavi se</button></form></div>`}
 async function signin(){const{error}=await sb.auth.signInWithPassword({email:mail($('em').value),password:$('lz').value});if(error)return say('Prijava nije uspjela. Provjeri email i lozinku.');load()}
@@ -232,16 +232,21 @@ async function novaObaveza(){const naziv=val('nova');if(!naziv)return say('Upiš
 function prijavaCard(r){const c=D.clanovi.find(c=>c.radnik_id==r.id),ime=c?c.email.replace(DOMEN,''):'';
  return`<div class="card"><h2>Prijava za radnika</h2><small style="margin-bottom:10px">${c?'Prijava postoji: <b>'+esc(ime)+'</b>. Upiši novu lozinku da je promijeniš.':'Radnik vidi raspored, svoju statistiku i svoje troškove.'}</small>${inp('plog','Korisničko ime ili email','text','autocapitalize="none" autocorrect="off" autocomplete="off"',ime||mail(r.ime).replace(DOMEN,''))}${inp('ploz','Lozinka (najmanje 8 znakova)','text','autocapitalize="none" autocorrect="off" autocomplete="off"')}<button class="btn go" onclick="prijava('${r.id}')">${c?'Sačuvaj prijavu':'Napravi prijavu'}</button>${c?`<p style="margin-bottom:0"><button class="chip" onclick="ukloni('${r.id}',this)">Ukloni prijavu</button></p>`:''}</div>`}
 async function pozovi(body,ok){if(busy)return;busy=true;let g='';try{const{data,error}=await sb.functions.invoke('prijava-radnika',{body});if(error||!data?.ok)g=data?.greska||'Nije uspjelo. Provjeri internet i pokušaj ponovo.'}catch(e){g='Nije uspjelo. Provjeri internet.'}
- if(g){busy=false;return say(g)}try{await fetchAll()}catch(e){}busy=false;delete f.ploz;delete f.plog;delete f.pwdl;delete f.dmail;say(ok);draw()}
+ if(g){busy=false;return say(g)}try{await fetchAll()}catch(e){}busy=false;delete f.ploz;delete f.plog;delete f.pwdl;delete f.dmail;delete f.dime;delete f.dir;say(ok);draw()}
 function prijava(id){const r=D.radnici.find(x=>x.id==id),loz=val('ploz');if(loz.length<8)return say('Lozinka mora imati najmanje 8 znakova.');const c=D.clanovi.find(c=>c.radnik_id==id);
  pozovi({akcija:'spremi',radnik_id:id,email:mail(val('plog',c?c.email:mail(r.ime))),lozinka:loz},'Prijava sačuvana.')}
 function ukloni(id,b){if(!b.dataset.ok){b.dataset.ok=1;return b.textContent='Potvrdi uklanjanje'}pozovi({akcija:'ukloni',radnik_id:id},'Prijava uklonjena.')}
 
-function prijavaDirektora(){const c=D.clanovi.find(c=>c.uloga=='direktor'),ima=!!c?.user_id;
- return`<div class="card"><h2>Prijava direktora</h2><small style="margin-bottom:10px">${ima?'Prijava postoji: <b>'+esc(c.email)+'</b>. Upiši novu lozinku da je promijeniš, ili drugi email ako se direktor promijenio.':'Nalog još nije napravljen.'}</small>${inp('dmail','Email direktora','email','autocapitalize="none" autocorrect="off" autocomplete="off"',c?.email||'')}${inp('pwdl','Lozinka (najmanje 8 znakova)','text','autocapitalize="none" autocorrect="off" autocomplete="off"')}<button class="btn go" onclick="spremiDirektora()">${ima?'Sačuvaj prijavu':'Napravi prijavu'}</button>${ima?`<p style="margin-bottom:0"><button class="chip" onclick="ukloniDirektora(this)">Ukloni prijavu</button></p>`:''}</div>`}
-function spremiDirektora(){const c=D.clanovi.find(c=>c.uloga=='direktor'),email=val('dmail',c?.email||'').toLowerCase(),loz=val('pwdl');if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return say('Upiši ispravan email direktora.');if(loz.length<8)return say('Lozinka mora imati najmanje 8 znakova.');
- pozovi({akcija:'spremi',uloga:'direktor',email,lozinka:loz},'Prijava direktora sačuvana.')}
-function ukloniDirektora(b){if(!b.dataset.ok){b.dataset.ok=1;return b.textContent='Potvrdi uklanjanje'}pozovi({akcija:'ukloni',uloga:'direktor'},'Prijava direktora uklonjena.')}
+const NP='autocapitalize="none" autocorrect="off" autocomplete="off"';
+const direktor=e=>D.clanovi.find(c=>c.uloga=='direktor'&&c.email==e);
+function dirForma(c){const ima=!!c?.user_id;
+ return`<div style="padding:12px 0">${inp('dime','Ime i prezime','text','autocomplete="off"',c?.ime||'')}${inp('dmail','Korisničko ime ili email','text',NP+' placeholder="ime.prezime"',c?c.email.replace(DOMEN,''):'')}${inp('pwdl',ima?'Nova lozinka (prazno = ostaje ista)':'Lozinka (najmanje 8 znakova)','text',NP)}<button class="btn go" onclick="spremiDirektora()">${ima?'Sačuvaj':'Napravi prijavu'}</button>${c?`<div class="chips" style="margin-bottom:0"><button class="chip" onclick="ukloniDirektora(this)">Ukloni direktora</button></div>`:''}</div>`}
+function prijavaDirektora(){return`<div class="card"><h2>Direktori</h2>${D.clanovi.filter(c=>c.uloga=='direktor').map(c=>`<button class="row" aria-expanded="${f.dir==c.email}" onclick="dirOtvori('${esc(c.email)}')">${av(imeClana(c))}<span class="m"><b>${esc(imeClana(c))}</b><small>${esc(c.email.replace(DOMEN,''))} · ${c.user_id?'ima prijavu':'nema lozinku'}</small></span>${ico('next')}</button>${f.dir==c.email?dirForma(c):''}`).join('')}${f.dir=='+'?dirForma():`<p style="margin-bottom:0"><button class="chip" onclick="dirOtvori('+')">+ Dodaj direktora</button></p>`}</div>`}
+function dirOtvori(e){const isti=f.dir==e;delete f.dime;delete f.dmail;delete f.pwdl;f.dir=isti?'':e;draw()}
+function spremiDirektora(){const c=direktor(f.dir),ime=val('dime',c?.ime||''),unos=val('dmail',c?c.email.replace(DOMEN,''):''),loz=val('pwdl');if(!ime)return say('Upiši ime i prezime.');if(!unos)return say('Upiši korisničko ime ili email.');const email=mail(unos);
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return say('Korisničko ime ili email nije ispravan.');if((loz||!c?.user_id||email!=c.email)&&loz.length<8)return say('Lozinka mora imati najmanje 8 znakova.');
+ pozovi({akcija:'spremi',uloga:'direktor',stari_email:c?.email||'',ime,email,lozinka:loz},'Direktor sačuvan.')}
+function ukloniDirektora(b){if(!b.dataset.ok){b.dataset.ok=1;return b.textContent='Potvrdi uklanjanje'}pozovi({akcija:'ukloni',uloga:'direktor',stari_email:f.dir},'Direktor uklonjen.')}
 
 /* radnje */
 let hist=[],unazad=false;
@@ -356,7 +361,7 @@ async function obrisiVozilo(b){if(!b.dataset.ok){b.dataset.ok=1;return b.textCon
  if(await write(sb.from('vozila').delete().eq('id',vz),'Vozilo obrisano.'))nazad()}
 
 /* admin */
-const imeClana=c=>c.uloga=='direktor'?'Direktor':D.radnici.find(r=>r.id==c.radnik_id)?.ime||c.email.replace(DOMEN,'');
+const imeClana=c=>c.uloga=='direktor'?c.ime||'Direktor':D.radnici.find(r=>r.id==c.radnik_id)?.ime||c.email.replace(DOMEN,'');
 const nivoClana=(c,k)=>+(c.dozvole?.[k]??zadano(c.uloga,k));
 function admin(){const a=D.clanovi.filter(c=>c.uloga!='voditelj');
  const opis=c=>[[2,'uređuje'],[1,'gleda']].map(([n,l])=>{const p=PODRUCJA.filter(([k])=>nivoClana(c,k)==n).map(x=>x[1].replace(' troškova i ulaza',''));return p.length?l+': '+p.join(', '):''}).filter(Boolean).join(' · ')||'ne vidi ništa dodatno';
@@ -368,7 +373,7 @@ async function spremiDozvole(){const c=D.clanovi.find(c=>c.email==ko),p=Object.f
  if(await write(sb.rpc('postavi_dozvole',{p_email:ko,p_dozvole:p}),'Dozvole sačuvane.')){perm={};draw()}}
 
 /* moj profil */
-function profil(){const r=D.radnici.find(x=>x.id==ja),ime=r?.ime||(can()?'Voditelj':uloga=='direktor'?'Direktor':'Radnik');
+function profil(){const r=D.radnici.find(x=>x.id==ja),ime=r?.ime||(can()?'Voditelj':uloga=='direktor'?mojeIme||'Direktor':'Radnik');
  return`<h1>Moj profil</h1><div class="card hero deco"><small>${r?(r.stalni?'Stalno zaposlen':'Pomoćni'):can()?'Voditelj':'Direktor'}</small><b>${esc(ime)}</b><small>Prijava: ${esc(moj.replace(DOMEN,''))}</small></div>
  <form class="card" onsubmit="promijeniLozinku();return false"><h2>Promjena lozinke</h2>${inp('pws','Trenutna lozinka','password','autocomplete="current-password"')}${inp('pwn','Nova lozinka (najmanje 8 znakova)','password','autocomplete="new-password"')}${inp('pwp','Ponovi novu lozinku','password','autocomplete="new-password"')}<button class="btn go">Promijeni lozinku</button></form>`}
 async function promijeniLozinku(){const stara=f.pws||'',nova=f.pwn||'';if(!stara)return say('Upiši trenutnu lozinku.');if(nova.length<8)return say('Nova lozinka mora imati najmanje 8 znakova.');if(nova!==(f.pwp||''))return say('Nove lozinke se ne podudaraju.');
