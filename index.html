@@ -251,7 +251,11 @@ function ukloniDirektora(b){if(!b.dataset.ok){b.dataset.ok=1;return b.textConten
 /* radnje */
 let hist=[],unazad=false;
 const snap=()=>({tab,sub,vz,ko,perm:{...perm},prof,ev:ev&&{...ev},vrsta,kmj,dan,mj,fr,ft,f:Object.fromEntries(Object.entries(f).filter(([k])=>!k.startsWith('pw'))),sel:[...sel],dod:[...dod],trazi,svi,y:scrollY});
-function zapamti(){hist.push(snap());if(hist.length>30)hist.shift()}
+/* Android dugme/potez "nazad": svaki korak u aplikaciji dobije svoj zapis u historiji preglednika */
+const ANDROID=/Android/i.test(navigator.userAgent);
+const korak=()=>{if(ANDROID)history.pushState(null,'')};
+if(ANDROID)addEventListener('popstate',()=>{if($('meni').classList.contains('on'))meni(false);else if(es)zatvoriEkipu();else if(hist.length)nazad();else history.back()});
+function zapamti(){korak();hist.push(snap());if(hist.length>30)hist.shift()}
 function nazad(){const p=hist.pop();if(!p)return;let y;({tab,sub,vz,ko,perm,prof,ev,vrsta,kmj,dan,mj,fr,ft,f,sel,dod,trazi,svi,y}=p);ed=null;unazad=true;draw();scrollTo(0,y)}
 function otvoriRadnika(id){zapamti();prof=id;f={};anim=true;draw();scrollTo(0,0)}
 function otvoriIzvjestaj(vr,mjesec=mj){zapamti();sub=true;tab='report';ft=vr;fr='';mj=mjesec;f={};sel=[];dod=[];trazi='';ev=null;prof=null;ed=null;svi=false;anim=true;draw();scrollTo(0,0)}
@@ -291,7 +295,7 @@ async function saveEv(){const datum=val('dat',dan),vrsta=f.vr||'Događaj',naziv=
 /* raspoređivanje ekipe */
 let es=null;
 const dnevnica=(rid,d)=>D.unosi.find(u=>u.tip=='posao'&&u.rid==rid&&u.d==d&&!u.o.startsWith('NAPOMENA'));
-function otvoriEkipu(id){const e=D.raspored.find(x=>x.id==id);if(!e||L('raspored')<2)return;es={id,sel:[...e.radnici],iz:{},pl:e.datum<=today(),t:''};
+function otvoriEkipu(id){const e=D.raspored.find(x=>x.id==id);if(!e||L('raspored')<2)return;korak();es={id,sel:[...e.radnici],iz:{},pl:e.datum<=today(),t:''};
  $('ekipa').innerHTML=`<div class="shade" onclick="zatvoriEkipu()"></div><div class="sheet novo" role="dialog" aria-label="Rasporedi ekipu"><h2>Rasporedi ekipu</h2><small>${esc(e.naziv)} · ${dmy(e.datum)}</small><input type="search" placeholder="Pretraži radnike" aria-label="Pretraži radnike" oninput="es.t=this.value;crtajEkipu()"><div class="people" id="es"></div>${can()?'<div class="seg" id="espl"></div>':''}<button class="btn go" id="esb" onclick="spremiEkipu()"></button><button class="btn" style="margin-top:8px" onclick="zatvoriEkipu()">Odustani</button></div>`;crtajEkipu()}
 function zatvoriEkipu(){es=null;$('ekipa').innerHTML=''}
 const noveDnevnice=()=>{if(!can())return[];const d=D.raspored.find(x=>x.id==es.id).datum;return es.sel.filter(i=>!D.radnici.find(r=>r.id==i)?.stalni&&!dnevnica(i,d)&&+es.iz[i]>0).map(i=>({rid:i,i:+es.iz[i]}))};
@@ -389,6 +393,7 @@ const tabovi=()=>(radnik()?[L('raspored')&&['cal','Raspored','cal'],['mine','Moj
 /* radniku se dodatne dozvole pojavljuju u meniju, donja traka mu ostaje ista */
 const stavkeMenija=()=>[...(radnik()?[L('kasa')&&['home','Kasa','wallet'],L('unos')==2&&['add','Unos','plus'],L('radnici')&&['team','Radnici','users'],L('kasa')&&['report','Izvještaj','chart']]:[]),L('vozni_park')&&['vozni','Vozni park','truck'],can()&&['admin','Admin','shield'],['profil','Moj profil','boss']].filter(Boolean);
 function meni(on){const m=$('meni');if(!on)return m.classList.remove('on');
+ korak();
  m.innerHTML=`<div class="shade" onclick="meni(false)"></div><div class="drawer" role="dialog" aria-label="Meni"><b>Meni</b>${stavkeMenija().map(([k,l,i])=>`<button class="di ${k==tab?'on':''}" onclick="go('${k}',true)">${ico(i)}${l}</button>`).join('')}${can()?'':`<button class="di" onclick="out()">${ico('out')}Odjavi se</button>`}</div>`;
  m.offsetWidth;m.classList.add('on')}
 function draw(){
