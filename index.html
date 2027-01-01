@@ -87,13 +87,13 @@ const ico=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P
 const KAT={trosak:[['Putarina','road'],['Provizija','pct'],['Vaganje','scale'],['Plata','wallet'],['Ostalo','box']],ulaz:[['Od direktora','boss'],['Naplaćen keš','cash'],['Preneseno stanje','wallet']]};
 const DOD=['kamion','realizacija','postavka','skidanje','istovar'];
 
-const prazno=()=>({radnici:[],unosi:[],raspored:[],obaveze:[],licni:[],clanovi:[],vozila:[],vob:[],dani:[]});
+const prazno=()=>({radnici:[],unosi:[],moje:[],raspored:[],obaveze:[],licni:[],clanovi:[],vozila:[],vob:[],dani:[]});
 let D=prazno(),uloga='',ja=null,dz={},sub=false,vz=null,ko=null,perm={},busy=false,anim=true;
 let tab='home',vrsta='posao',sel=[],dod=[],f={},trazi='',dan=today(),kmj=today().slice(0,7),ev=null,prof=null,ed=null,mj=today().slice(0,7),fr='',ft='',svi=false;
 let O={graf:1,radnici:0,tro:1,unosi:1,izvoz:0};try{O={...O,...JSON.parse(localStorage.getItem('prikaz2'))}}catch(e){}
 const can=()=>uloga=='voditelj',radnik=()=>uloga=='radnik';
 /* dozvole: 0 ništa, 1 gleda, 2 uređuje. Isto pravilo provjerava i baza. */
-const PODRUCJA=[['vozni_park','Vozni park','vozila i obaveze'],['raspored','Raspored','događaji i ekipa'],['unos','Unos troškova i ulaza','dnevnice upisuješ samo ti; bez dozvole za kasu vidi samo svoje unose'],['kasa','Kasa i izvještaj','stanje, iznosi, plate'],['radnici','Radnici','popis i podaci']];
+const PODRUCJA=[['vozni_park','Vozni park','vozila i obaveze'],['raspored','Raspored','događaji i ekipa'],['unos','Unos troškova i ulaza','dnevnice upisuješ samo ti; bez dozvole za kasu vidi samo svoje unose, svoje dnevnice i novac dat njemu'],['kasa','Kasa i izvještaj','stanje, iznosi, plate'],['radnici','Radnici','popis i podaci']];
 const zadano=(u,k)=>u=='direktor'?(k=='unos'?0:1):k=='raspored'?1:0;
 const L=k=>can()?2:+(dz[k]??zadano(uloga,k));
 const DOMEN='@radnik.invalid',mail=x=>{x=x.trim().toLowerCase();return x.includes('@')?x:x.replace(/č|ć/g,'c').replace(/š/g,'s').replace(/ž/g,'z').replace(/đ/g,'dj').replace(/[^a-z0-9._-]+/g,'.')+DOMEN};
@@ -103,11 +103,12 @@ let tm;function say(t){$('msg').textContent=t;clearTimeout(tm);if(t)tm=setTimeou
 async function q(p){const{data,error}=await p;if(error)throw error;return data}
 async function all(t){let a=[],x;do{x=await q(sb.from(t).select('*').order('id').range(a.length,a.length+999));a=a.concat(x)}while(x.length==1000);return a}
 async function fetchAll(){
- D.dani=radnik()?await q(sb.rpc('moji_dani')):[];const[r,u,s,o,l,c,v,vo]=await Promise.all([can()?all('radnici'):q(sb.rpc('radnici_popis')),L('kasa')||L('unos')==2?all('unosi'):[],L('raspored')?all('raspored'):[],L('raspored')?all('obaveze'):[],all('licni_troskovi'),can()?q(sb.from('clanovi').select('email,uloga,radnik_id,dozvole,user_id,ime')):[],L('vozni_park')?all('vozila'):[],L('vozni_park')?all('vozilo_obaveze'):[]]);
+ D.dani=radnik()?await q(sb.rpc('moji_dani')):[];const[r,u,s,o,l,c,v,vo]=await Promise.all([can()?all('radnici'):q(sb.rpc('radnici_popis')),L('kasa')||L('unos')==2||ja?all('unosi'):[],L('raspored')?all('raspored'):[],L('raspored')?all('obaveze'):[],all('licni_troskovi'),can()?q(sb.from('clanovi').select('email,uloga,radnik_id,dozvole,user_id,ime')):[],L('vozni_park')?all('vozila'):[],L('vozni_park')?all('vozilo_obaveze'):[]]);
  D.vozila=v.sort((a,b)=>a.naziv.localeCompare(b.naziv,'bs'));D.vob=vo;
  D.radnici=r.sort((a,b)=>a.ime.localeCompare(b.ime,'bs'));
  const by=Object.fromEntries(r.map(x=>[x.id,x.ime]));
  D.unosi=u.map(u=>({id:u.id,tip:u.tip,d:u.datum,i:+u.iznos,v:u.valuta=='EUR'?'€':'KM',rid:u.radnik_id,r:by[u.radnik_id],o:u.opis,pl:u.isplaceno,k:u.kreirano||'',kr:u.kreirao})).sort((a,b)=>b.d.localeCompare(a.d)||b.k.localeCompare(a.k));
+ D.moje=ja?D.unosi.filter(u=>u.rid==ja):[];if(!L('kasa'))D.unosi=L('unos')==2?D.unosi.filter(u=>u.kr==moj):[];
  D.raspored=s.sort((a,b)=>a.datum.localeCompare(b.datum)||a.vrijeme.localeCompare(b.vrijeme));
  D.obaveze=o.sort((a,b)=>a.naziv.localeCompare(b.naziv,'bs'));D.licni=l.sort((a,b)=>b.datum.localeCompare(a.datum));D.clanovi=c}
 async function load(){
@@ -223,7 +224,10 @@ const licniRed=(l,brisi)=>{const n=D.radnici.find(r=>r.id==l.radnik_id)?.ime||''
 const licniSum=a=>fmt(sum(a.map(l=>({i:+l.iznos,v:l.valuta=='EUR'?'€':'KM'}))));
 function mine(){const a=D.raspored.filter(e=>e.radnici.includes(ja));return`<h1>Moji zadaci</h1><div class="card"><h2>Predstojeći</h2>${a.filter(e=>e.datum>=today()).map(e=>event(e,true)).join('')||'<small>Nema dodijeljenih zadataka.</small>'}</div><div class="card"><h2>Završeni</h2>${a.filter(e=>e.datum<today()).reverse().map(e=>event(e)).join('')||'<small>Još nema.</small>'}</div>`}
 function stat(){return`<h1>Moja statistika</h1>${statistika(ja)}`}
-function trosak(){const m=D.licni.filter(l=>l.radnik_id==ja);return`<h1>Moj trošak</h1><div class="card hero deco"><small>Platio svojim novcem, ukupno</small>${veliki(sum(m.map(l=>({i:+l.iznos,v:l.valuta=='EUR'?'€':'KM'}))))}<small>${m.length} unosa · samo evidencija</small></div>
+function mojNovac(){const a=D.moje.filter(u=>u.i>0&&!u.o.startsWith('NAPOMENA')),p=a.filter(u=>u.tip=='posao'),o=a.filter(u=>u.tip=='trosak'&&!u.o.startsWith('Plata')),stalni=D.radnici.find(r=>r.id==ja)?.stalni;
+ const red=(u,s)=>`<div class="row"><div class="m"><b>${esc(u.o)}</b><small>${dmy(u.d)}</small></div><div class="r"><b>${num(u.i)} ${u.v}</b>${s?`<small class="${u.pl?'':'neg'}">${u.pl?'Plaćeno':'Dugujem'}</small>`:''}</div></div>`;
+ return(p.length||!stalni?`<div class="card"><h2>Moje dnevnice</h2><small>Ovaj mjesec: ${fmt(sum(p.filter(u=>u.d.startsWith(today().slice(0,7)))))} · ukupno: ${fmt(sum(p))}</small>${p.map(u=>red(u,true)).join('')||'<small>Još nema dnevnica.</small>'}</div>`:'')+(o.length?`<div class="card"><h2>Ostalo dato meni</h2>${o.map(u=>red(u)).join('')}</div>`:'')}
+function trosak(){const m=D.licni.filter(l=>l.radnik_id==ja);return`<h1>Moj novac</h1>${mojNovac()}<div class="card hero deco"><small>Platio svojim novcem, ukupno</small>${veliki(sum(m.map(l=>({i:+l.iznos,v:l.valuta=='EUR'?'€':'KM'}))))}<small>${m.length} unosa · samo evidencija</small></div>
  <div class="card">${inp('liz','Iznos','number','min="0" step="any" inputmode="decimal" class="big" placeholder="0"')}<div class="seg">${['KM','EUR'].map(v=>`<button class="${(f.lv||'KM')==v?'on':''}" onclick="f.lv='${v}';draw()">${v=='EUR'?'€':v}</button>`).join('')}</div>${inp('lop','Za šta','text','placeholder="npr. putarina"')}${inp('ld','Datum','date','',today())}<button class="btn go" onclick="mojTrosak()">Sačuvaj trošak</button></div>
  <div class="card"><h2>Moji unosi</h2>${m.map(l=>licniRed(l,true)).join('')||'<small>Još nema unosa.</small>'}</div>`}
 async function mojTrosak(){const iznos=+f.liz,opis=val('lop'),datum=val('ld',today());if(!(iznos>0)||!opis||!datum)return say('Upiši iznos, za šta i datum.');const stari=f;f={};
@@ -388,7 +392,7 @@ async function promijeniLozinku(){const stara=f.pws||'',nova=f.pwn||'';if(!stara
 
 /* meni i crtanje */
 function otvori(t,id){meni(false);zapamti();if(t=='vozilo')vz=id;if(t=='korisnik'){ko=id;perm={}}tab=t;sub=true;f={};ev=null;prof=null;ed=null;anim=true;draw();scrollTo(0,0)}
-const tabovi=()=>(radnik()?[L('raspored')&&['cal','Raspored','cal'],['mine','Moji zadaci','users'],ja&&['exp','Moj trošak','wallet'],['stat','Statistika','chart']]
+const tabovi=()=>(radnik()?[L('raspored')&&['cal','Raspored','cal'],['mine','Moji zadaci','users'],ja&&['exp','Moj novac','wallet'],['stat','Statistika','chart']]
  :[L('kasa')&&['home','Početna','home'],L('raspored')&&['cal','Raspored','cal'],L('unos')==2&&['add','Unos','plus'],L('radnici')&&['team','Radnici','users'],L('kasa')&&['report','Izvještaj','chart']]).filter(Boolean);
 /* radniku se dodatne dozvole pojavljuju u meniju, donja traka mu ostaje ista */
 const stavkeMenija=()=>[...(radnik()?[L('kasa')&&['home','Kasa','wallet'],L('unos')==2&&['add','Unos','plus'],L('radnici')&&['team','Radnici','users'],L('kasa')&&['report','Izvještaj','chart']]:[]),L('vozni_park')&&['vozni','Vozni park','truck'],can()&&['admin','Admin','shield'],['profil','Moj profil','boss']].filter(Boolean);
